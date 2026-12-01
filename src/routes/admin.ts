@@ -6,6 +6,8 @@ import { fmtDateTime, num, sqlNow } from '../lib/format.ts';
 import { html, type SafeHtml } from '../lib/html.ts';
 import { sendMail } from '../lib/mailer.ts';
 import { Form, qs } from '../lib/validate.ts';
+import { reanalyzeOutdated } from '../services/documents.ts';
+import { PARSER_VERSION } from '../pages/extract.ts';
 import { appPage } from '../views/layout.ts';
 import { badge, btn, card, checkbox, csrf, empty, field, icon, input, pageHeader, pageParam, pagination, postBtn, select } from '../views/ui.ts';
 import { issueUserToken } from './auth.ts';
@@ -135,7 +137,8 @@ r.post('/utilisateurs/:id/lien', requirePerm('users'), async (req, res) => {
 // ---------------------------------------------------------------------------
 r.get('/parametres', requirePerm('settings'), async (req, res) => {
   const s = settings();
-  const docs = await get<{ n: number; size: number; words: number }>('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS size, COALESCE(SUM(word_count), 0) AS words FROM lectio.documents');
+  const docs = await get<{ n: number; size: number; words: number; outdated: number }>(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS size, COALESCE(SUM(word_count), 0) AS words, COUNT(*) FILTER (WHERE status = 'ready' AND parser_version < ?) AS outdated FROM lectio.documents", PARSER_VERSION);
   res.send(appPage(req, res, 'Paramètres', html`
     ${pageHeader('Paramètres', { subtitle: 'Identité de l’espace et règles de sécurité.' })}
     <div class="grid-2-1">
@@ -146,7 +149,8 @@ r.get('/parametres', requirePerm('settings'), async (req, res) => {
         ${checkbox('enforce_2fa', s.enforce_2fa === '1', 'Double authentification obligatoire pour tous les comptes', 'Recommandé. Les utilisateurs sans 2FA devront l’activer avant d’accéder aux documents.')}
         <div><button class="btn btn-primary" type="submit">Enregistrer</button></div>
       </form>`)}
-      ${card('Bibliothèque', html`<dl class="kv"><dt>Documents</dt><dd>${num(docs?.n ?? 0)}</dd><dt>Volume stocké</dt><dd>${num(Math.round((docs?.size ?? 0) / 1024 / 1024))} Mo</dd><dt>Mots indexés</dt><dd>${num(docs?.words ?? 0)}</dd></dl>`)}
+      ${card('Bibliothèque', html`<dl class="kv"><dt>Documents</dt><dd>${num(docs?.n ?? 0)}</dd><dt>Volume stocké</dt><dd>${num(Math.round((docs?.size ?? 0) / 1024 / 1024))} Mo</dd><dt>Mots indexés</dt><dd>${num(docs?.words ?? 0)}</dd><dt>À réanalyser</dt><dd>${num(docs?.outdated ?? 0)}</dd></dl>
+        ${docs?.outdated ? html`<p class="muted small">Ces documents ont été lus par une version antérieure (sans gras ni italique, par exemple). Ils sont mis à jour automatiquement chaque nuit, ou tout de suite :</p>${postBtn(req, '/parametres/reanalyser', 'Réanalyser maintenant', { icon: 'refresh' })}` : ''}`)}
     </div>`));
 });
 
@@ -167,6 +171,13 @@ r.post('/parametres', requirePerm('settings'), async (req, res) => {
   for (const [k, v] of Object.entries(values)) if (before[k] !== v) await setSetting(k, v);
   await audit(req, 'settings.updated', 'settings', null, Object.fromEntries(Object.entries(values).filter(([k, v]) => before[k] !== v)));
   flash(res, 'success', 'Paramètres enregistrés.');
+  res.redirect('/parametres');
+});
+
+r.post('/parametres/reanalyser', requirePerm('settings'), async (req, res) => {
+  const { done, remaining } = await reanalyzeOutdated(req);
+  await audit(req, 'documents.reanalyzed', 'document', null, { done, remaining });
+  flash(res, 'success', remaining ? `${done} document(s) réanalysé(s). Il en reste ${remaining} : cliquez de nouveau.` : `${done} document(s) réanalysé(s). Tout est à jour.`);
   res.redirect('/parametres');
 });
 

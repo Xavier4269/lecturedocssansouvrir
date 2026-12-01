@@ -62,13 +62,13 @@ test('IWA : lecture des StorageArchive et des natures de texte', () => {
     { id: 2, type: 2001, payload: storagePayload(0, ['Bonjour ', 'le monde']) },
     { id: 3, type: 2005, payload: storagePayload(null, 'Zone') },
   ]), new Budget(big));
-  const s = iwaStorages(data);
+  const s = iwaStorages(data).map(({ kind, text }) => ({ kind, text }));
   assert.deepEqual(s, [{ kind: 0, text: 'Bonjour le monde' }, { kind: 3, text: 'Zone' }]);
-  assert.deepEqual(readStorage(storagePayload(2, 'Note')), { kind: 2, text: 'Note' });
+  assert.deepEqual((({ kind, text }) => ({ kind, text }))(readStorage(storagePayload(2, 'Note'))), { kind: 2, text: 'Note' });
 });
 
 test('IWA : reconnaissance structurelle en repli', () => {
-  assert.deepEqual(looksLikeStorage(storagePayload(0, 'Texte')), { kind: 0, text: 'Texte' });
+  assert.deepEqual(looksLikeStorage(storagePayload(0, 'Texte')), { kind: 0, text: 'Texte', paraStyles: [], charStyles: [] });
   assert.equal(looksLikeStorage(Buffer.from([0x0a, 0x03, 0x61, 0x62, 0x63])), null);
   assert.equal(looksLikeStorage(Buffer.from([0xff, 0xff])), null);
 });
@@ -182,4 +182,70 @@ test("Pages '09 : index.xml.gz et index.xml", () => {
   assert.equal(a.preview?.mime, 'image/png');
   const b = extractPages(pages09(['Sans gzip'], { gzip: false }));
   assert.equal(b.text, 'Sans gzip');
+});
+
+// ---------------------------------------------------------------------------
+// Mise en forme : gras / italique
+// ---------------------------------------------------------------------------
+const { PbWriter } = await import('../scripts/sample-pages.ts');
+const { BOLD_ON: B, BOLD_OFF: b, ITALIC_ON: I, ITALIC_OFF: i, segments, stripMarks } = await import('../src/pages/format.ts');
+
+const ref = (id: number) => new PbWriter().uint(1, id).finish();
+const table = (entries: [number, number | null][]) => {
+  const w = new PbWriter();
+  for (const [index, id] of entries) {
+    const e = new PbWriter().uint(1, index);
+    if (id !== null) e.bytes(2, ref(id));
+    w.bytes(1, e.finish());
+  }
+  return w.finish();
+};
+const style = (opts: { parent?: number; bold?: boolean; italic?: boolean }) => {
+  const sup = new PbWriter().string(1, 'style');
+  if (opts.parent) sup.bytes(3, ref(opts.parent));
+  const w = new PbWriter().bytes(1, sup.finish());
+  const props = new PbWriter();
+  if (opts.bold !== undefined) props.uint(1, opts.bold ? 1 : 0);
+  if (opts.italic !== undefined) props.uint(2, opts.italic ? 1 : 0);
+  return w.bytes(11, props.finish()).finish();
+};
+
+test('gras et italique : styles de paragraphe hérités et styles de caractère', () => {
+  // "Titre" (paragraphe « Titre 1 » hérité de « Gras de base »), puis "Un mot gras, italique et normal."
+  const text = 'Titre\u2029Un mot gras, italique et normal.';
+  const t2 = text.indexOf('Un');
+  const g = text.indexOf('gras');
+  const it = text.indexOf('italique');
+  const n = text.indexOf('normal');
+  const storage = new PbWriter().uint(1, 0).string(3, text)
+    .bytes(5, table([[0, 101], [t2, 102]]))
+    .bytes(8, table([[0, null], [g, 201], [g + 4, null], [it, 202], [it + 8, null], [n, 203]]))
+    .finish();
+  const doc = zip([
+    { name: 'Index/Document.iwa', data: iwaArchive([{ id: 10, type: 2001, payload: storage }]) },
+    { name: 'Index/DocumentStylesheet.iwa', data: iwaArchive([
+      { id: 100, type: 2022, payload: style({ bold: true }) },
+      { id: 101, type: 2022, payload: style({ parent: 100 }) },           // hérite du gras
+      { id: 102, type: 2022, payload: style({ bold: false }) },
+      { id: 201, type: 2021, payload: style({ bold: true }) },
+      { id: 202, type: 2021, payload: style({ italic: true }) },
+      { id: 203, type: 2021, payload: style({ parent: 203 }) },           // cycle : sans effet
+    ]) },
+  ]);
+  const c = extractPages(doc);
+  assert.equal(c.text, `${B}Titre${b}\nUn mot ${B}gras${b}, ${I}italique${i} et normal.`);
+  assert.equal(stripMarks(c.text), 'Titre\nUn mot gras, italique et normal.');
+  assert.equal(c.stats.words, 7);
+  assert.deepEqual(segments(`a${B}b${I}c${b}d${i}`), [
+    { text: 'a', bold: false, italic: false },
+    { text: 'b', bold: true, italic: false },
+    { text: 'c', bold: true, italic: true },
+    { text: 'd', bold: false, italic: true },
+  ]);
+});
+
+test('gras : table de styles endommagée sans effet sur le texte', () => {
+  const storage = new PbWriter().uint(1, 0).string(3, 'Texte intact').bytes(8, Buffer.from([0x0a, 0x05, 0x08])).finish();
+  const c = extractPages(zip([{ name: 'Index/Document.iwa', data: iwaArchive([{ id: 1, type: 2001, payload: storage }]) }]));
+  assert.equal(c.text, 'Texte intact');
 });

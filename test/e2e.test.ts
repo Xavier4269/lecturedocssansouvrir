@@ -247,7 +247,7 @@ const readStates = (page: string) => new Map([...page.matchAll(/data-id="([0-9]+
 test('marquer comme lu : statut propre à chaque utilisateur, réversible', async () => {
   const admin = new Client();
   await admin.login('admin@lectio.test');
-  const { id } = await admin.upload('Note interne.pages', modernPages({ body: 'Note interne Texte à lire.' }));
+  const { id } = await admin.upload('Note interne.pages', modernPages({ body: 'Note interne\u2029Texte à lire.' }));
   let page = await admin.page(`/?doc=${id}`);
   assert.equal(readStates(page).get(id), '0');
   assert.match(page, /Marquer comme lu/);
@@ -272,4 +272,21 @@ test('marquer comme lu : statut propre à chaque utilisateur, réversible', asyn
   const undo = await admin.req(`/documents/${id}/lu`, { method: 'POST', form: { lu: '0' } });
   assert.equal(undo.status, 302);
   assert.equal(readStates(await admin.page(`/?doc=${id}`)).get(id), '0');
+});
+
+test('gras affiché dans l’aperçu serveur et absent de la recherche', async () => {
+  const { PbWriter, iwaArchive } = await import('../scripts/sample-pages.ts');
+  const ref = new PbWriter().uint(1, 50).finish();
+  const tbl = new PbWriter().bytes(1, new PbWriter().uint(1, 0).finish()).bytes(1, new PbWriter().uint(1, 7).bytes(2, ref).finish()).bytes(1, new PbWriter().uint(1, 15).finish()).finish();
+  const storage = new PbWriter().uint(1, 0).string(3, 'Un mot vraiment important ici.').bytes(8, tbl).finish();
+  const style = new PbWriter().bytes(11, new PbWriter().uint(1, 1).finish()).finish();
+  const doc = zip([{ name: 'Index/Document.iwa', data: iwaArchive([{ id: 1, type: 2001, payload: storage }, { id: 50, type: 2021, payload: style }]) }]);
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  const { id, analysis } = await admin.upload('Gras.pages', doc);
+  assert.equal(analysis.status, 200);
+  assert.ok((await admin.page(`/?doc=${id}`)).includes('Un mot <strong>vraiment</strong> important ici.'));
+  const found = await admin.req('/?q=vraiment&fragment=liste');
+  assert.equal(found.headers.get('x-doc-count'), '1');
+  assert.doesNotMatch(await found.text(), /[-]/);
 });

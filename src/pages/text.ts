@@ -37,10 +37,11 @@ export interface TextStats {
   paragraphs: number;
 }
 
-export function textStats(text: string): TextStats {
+export function textStats(marked: string): TextStats {
+  const text = marked.replace(/[-]/g, '');
   let words = 0;
   for (const _ of text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’\-]*/gu)) words++;
   let paragraphs = 0;
   for (const p of text.split(/[\n\f]/)) if (p.trim()) paragraphs++;
-  return { chars: text.length, words, paragraphs };
+  return { chars: marked.length, words, paragraphs };
 }

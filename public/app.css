@@ -423,3 +423,6 @@ mark { padding: 0 1px; border-radius: 2px; background: #fef08a; color: inherit; 
 .doc-item.unread .doc-text strong { font-weight: 700; }
 .doc-item.is-read:not(.active) .doc-text strong { color: var(--text-2); font-weight: 550; }
 #read-btn.is-on { background: var(--green-bg); border-color: #a7f3d0; color: var(--green); }
+.sheet strong { font-weight: 700; color: var(--text); }
+.sheet em { font-style: italic; }
+.sheet p.title strong { font-weight: inherit; }

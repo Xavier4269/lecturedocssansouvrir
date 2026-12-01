@@ -109,7 +109,43 @@
   // ---------------------------------------------------------------------------
   // Rendu (mêmes règles que le serveur : \n paragraphe, U+2028 saut de ligne, \f saut de page)
   // ---------------------------------------------------------------------------
-  const looksLikeTitle = (p) => p.length > 0 && p.length <= 100 && !/[.;:,]$/.test(p);
+  // Mise en forme : U+E000/E001 gras, U+E002/E003 italique (caractères à usage privé)
+  const B_ON = String.fromCharCode(0xe000);
+  const B_OFF = String.fromCharCode(0xe001);
+  const I_ON = String.fromCharCode(0xe002);
+  const I_OFF = String.fromCharCode(0xe003);
+  const MARKS = new RegExp('[' + B_ON + B_OFF + I_ON + I_OFF + ']', 'g');
+  const looksLikeTitle = (marked) => {
+    const p = marked.replace(MARKS, '');
+    return p.length > 0 && p.length <= 100 && !/[.;:,]$/.test(p);
+  };
+
+  /** Remplit un paragraphe : texte via textContent, gras / italique via <strong> / <em>. */
+  function fillParagraph(el, marked) {
+    let bold = false;
+    let italic = false;
+    let buf = '';
+    const flush = () => {
+      if (!buf) return;
+      let node = document.createTextNode(buf);
+      if (italic) { const em = document.createElement('em'); em.appendChild(node); node = em; }
+      if (bold) { const st = document.createElement('strong'); st.appendChild(node); node = st; }
+      el.appendChild(node);
+      buf = '';
+    };
+    for (const ch of marked.split(LINE_SEP).join('\n')) {
+      if (ch === B_ON || ch === B_OFF || ch === I_ON || ch === I_OFF) {
+        flush();
+        if (ch === B_ON) bold = true;
+        else if (ch === B_OFF) bold = false;
+        else if (ch === I_ON) italic = true;
+        else italic = false;
+      } else {
+        buf += ch;
+      }
+    }
+    flush();
+  }
 
   function emptyMessage(text) {
     const p = document.createElement('p');
@@ -151,7 +187,7 @@
         }
         const p = document.createElement('p');
         if (i === 0 && looksLikeTitle(b)) p.className = 'title';
-        p.textContent = b.split(LINE_SEP).join('\n');
+        fillParagraph(p, b);
         frag.appendChild(p);
       }
       sheet.appendChild(frag);

@@ -188,3 +188,28 @@ export async function processStaleUploads(): Promise<number> {
   }
   return n;
 }
+
+/**
+ * Réanalyse les documents extraits par une version antérieure du lecteur (ex. sans gras ni italique).
+ * Bornée dans le temps (fonctions Vercel limitées à 60 s) : retourne le nombre traité et le reste.
+ */
+export async function reanalyzeOutdated(req: Request | null, budgetMs = 40_000): Promise<{ done: number; remaining: number }> {
+  const start = Date.now();
+  let done = 0;
+  const seen = new Set<number>();
+  while (Date.now() - start < budgetMs) {
+    const next = await get<{ id: number }>(
+      "SELECT id FROM lectio.documents WHERE status = 'ready' AND parser_version < ? ORDER BY id LIMIT 1", PARSER_VERSION);
+    if (!next || seen.has(next.id)) break;
+    seen.add(next.id);
+    try {
+      await analyzeDocument(next.id, req);
+      done++;
+    } catch (err) {
+      console.error(`Réanalyse ${next.id}`, err);
+    }
+  }
+  const remaining = Number((await get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM lectio.documents WHERE status = 'ready' AND parser_version < ?", PARSER_VERSION))?.n ?? 0);
+  return { done, remaining };
+}
