@@ -14,6 +14,7 @@ import authRoutes from './routes/auth.ts';
 import viewerRoutes from './routes/viewer.ts';
 import documentRoutes from './routes/documents.ts';
 import adminRoutes from './routes/admin.ts';
+import categoryRoutes from './routes/categories.ts';
 
 /** Application Express, sans écoute réseau : utilisée par Vercel (api/index.js) et par le serveur local. */
 const app = express();
@@ -104,6 +105,7 @@ const protectedRoutes = express.Router();
 protectedRoutes.use(requireUser);
 protectedRoutes.use(viewerRoutes);
 protectedRoutes.use(documentRoutes);
+protectedRoutes.use(categoryRoutes);
 protectedRoutes.use(adminRoutes);
 app.use(protectedRoutes);
 

@@ -48,7 +48,7 @@ export class UploadError extends Error {
   status = 400;
 }
 
-export async function createUpload(req: Request, name: string, size: number): Promise<{ id: number; target: UploadTarget }> {
+export async function createUpload(req: Request, name: string, size: number, categoryId: number | null = null): Promise<{ id: number; target: UploadTarget }> {
   const clean = name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(-255);
   if (!clean || !ACCEPTED_EXT.test(clean)) throw new UploadError('Seuls les fichiers .pages (ou .zip contenant un document Pages) sont acceptés.');
   if (!Number.isSafeInteger(size) || size < 22) throw new UploadError('Fichier vide ou invalide.');
@@ -56,9 +56,11 @@ export async function createUpload(req: Request, name: string, size: number): Pr
     throw new UploadError(`Fichier trop volumineux (maximum ${Math.round(config.maxUploadBytes / 1024 / 1024)} Mo).`);
   }
   const stored = randomUUID();
+  // Import depuis une catégorie affichée : le document y est classé (catégorie ignorée si elle n'existe plus)
+  const category = categoryId ? (await get<{ id: number }>('SELECT id FROM lectio.categories WHERE id = ?', categoryId))?.id ?? null : null;
   const id = (await run(
-    'INSERT INTO lectio.documents (title, original_name, stored_name, size, status, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)',
-    titleFromFilename(clean), safeFilename(clean), stored, size, 'pending', req.user!.id,
+    'INSERT INTO lectio.documents (title, original_name, stored_name, size, status, uploaded_by, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    titleFromFilename(clean), safeFilename(clean), stored, size, 'pending', req.user!.id, category,
   )).id;
   try {
     return { id, target: await uploadTarget(stored, id) };

@@ -10,7 +10,10 @@ type NavItem = { label: string; href: string; icon: string; perm?: Perm };
 const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: 'Consultation',
-    items: [{ label: 'Documents', href: '/', icon: 'book', perm: 'docs:read' }],
+    items: [
+      { label: 'Documents', href: '/', icon: 'book', perm: 'docs:read' },
+      { label: 'Catégories', href: '/categories', icon: 'layers', perm: 'docs:write' },
+    ],
   },
   {
     title: 'Administration',

@@ -204,7 +204,7 @@ r.get('/audit', requirePerm('audit'), async (req, res) => {
     </tbody></table>${pagination(req, page, total, 50)}` : empty('Aucune entrée', ''), { flush: true })}`));
 });
 
-const HISTORY_TABLES = ['documents', 'users', 'settings'];
+const HISTORY_TABLES = ['documents', 'categories', 'users', 'settings'];
 
 r.get('/audit/historique', requirePerm('audit'), async (req, res) => {
   const table = HISTORY_TABLES.includes(qs(req.query.table)) ? qs(req.query.table) : '';

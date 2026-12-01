@@ -26,9 +26,10 @@ r.post('/documents/televersement', requirePerm('docs:write'), async (req, res) =
   if (await rateLimited(`upload:${req.user!.id}`, 300, 3600_000)) {
     return void res.status(429).json({ error: 'Trop de fichiers importés en peu de temps. Réessayez dans une heure.' });
   }
-  const body = (req.body ?? {}) as { name?: unknown; size?: unknown };
+  const body = (req.body ?? {}) as { name?: unknown; size?: unknown; category?: unknown };
   try {
-    const { id, target } = await createUpload(req, typeof body.name === 'string' ? body.name : '', Number(body.size));
+    const catId = idParam(body.category === undefined || body.category === null ? '' : String(body.category));
+    const { id, target } = await createUpload(req, typeof body.name === 'string' ? body.name : '', Number(body.size), catId);
     await audit(req, 'document.upload_started', 'document', id, { name: body.name, size: body.size });
     res.json({ id, upload: target });
   } catch (err) {
@@ -109,6 +110,23 @@ r.get('/documents/:id/telecharger', requirePerm('docs:read'), async (req, res) =
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(doc.original_name)}`);
   res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
   file.stream.pipe(res);
+});
+
+// ---------------------------------------------------------------------------
+// Catégorie
+// ---------------------------------------------------------------------------
+r.post('/documents/:id/categorie', requirePerm('docs:write'), async (req, res) => {
+  const doc = await loadDoc(req);
+  const raw = new Form(req.body).raw('category_id');
+  const catId = raw === '' ? null : idParam(raw);
+  if (raw !== '' && (!catId || !(await get('SELECT 1 FROM lectio.categories WHERE id = ?', catId)))) {
+    throw new HttpError(400, 'Catégorie inconnue (elle a peut-être été supprimée).');
+  }
+  await run('UPDATE lectio.documents SET category_id = ?, updated_at = ? WHERE id = ?', catId, sqlNow(), doc.id);
+  await audit(req, 'document.categorized', 'document', doc.id, { category: catId });
+  if (wantsJson(req)) return void res.json({ id: doc.id, category: catId });
+  flash(res, 'success', catId ? 'Document classé.' : 'Document retiré de sa catégorie.');
+  res.redirect(back(doc.id));
 });
 
 // ---------------------------------------------------------------------------

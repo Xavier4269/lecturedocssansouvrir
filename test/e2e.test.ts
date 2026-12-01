@@ -290,3 +290,71 @@ test('gras affiché dans l’aperçu serveur et absent de la recherche', async (
   assert.equal(found.headers.get('x-doc-count'), '1');
   assert.doesNotMatch(await found.text(), /[-]/);
 });
+
+test('catégories : créer, classer, filtrer, renommer, supprimer (documents conservés)', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  await admin.page('/categories');
+
+  const create = (name: string) => admin.req('/categories', { method: 'POST', form: { name } });
+  assert.equal((await create('Comptes rendus')).status, 302);
+  assert.equal((await create('Factures')).status, 302);
+  await create('  comptes   RENDUS ');                     // doublon (casse et espaces ignorés)
+  await create('');                                         // vide
+  const cats = await all<{ id: number; name: string }>('SELECT id, name FROM lectio.categories ORDER BY id');
+  assert.deepEqual(cats.map((c) => c.name), ['Comptes rendus', 'Factures']);
+  const [cr, fa] = cats;
+
+  // Import directement dans la catégorie affichée
+  await admin.page(`/?cat=${cr.id}`);
+  const init = await admin.req('/documents/televersement', { method: 'POST', json: { name: 'Réunion.pages', size: 500, category: cr.id } });
+  const { id: up } = (await init.json()) as { id: number };
+  assert.equal((await all<{ category_id: number }>('SELECT category_id FROM lectio.documents WHERE id = ?', up))[0].category_id, cr.id);
+  await admin.req(`/documents/${up}/supprimer`, { method: 'POST', form: {} });
+
+  // Classement d'un document existant
+  const { id } = await admin.upload('Facture mars.pages', modernPages({ body: 'Facture de mars' }));
+  const set = await admin.req(`/documents/${id}/categorie`, { method: 'POST', json: { category_id: String(fa.id) } });
+  assert.deepEqual(await set.json(), { id, category: fa.id });
+  const bad = await admin.req(`/documents/${id}/categorie`, { method: 'POST', json: { category_id: '999999' } });
+  assert.equal(bad.status, 400);
+
+  // Filtre : seule la catégorie choisie, avec son nom affiché ; la recherche respecte le filtre
+  const list = async (query: string) => {
+    const res = await admin.req(`/?${query}&fragment=liste`);
+    return { n: Number(res.headers.get('x-doc-count')), html: await res.text() };
+  };
+  const inFa = await list(`cat=${fa.id}`);
+  assert.equal(inFa.n, 1);
+  assert.match(inFa.html, /<span class="doc-cat">Factures<\/span>/);
+  assert.equal((await list(`cat=${cr.id}`)).n, 0);
+  assert.equal((await list(`cat=${fa.id}&q=mars`)).n, 1);
+  assert.equal((await list(`cat=${cr.id}&q=mars`)).n, 0);
+  const all1 = (await list('')).n;
+  const none = (await list('cat=aucune')).n;
+  assert.equal(none, all1 - 1);
+  const page = await admin.page(`/?cat=${fa.id}`);
+  assert.match(page, /class="cat-chip on"[^>]*>Factures<b>1<\/b>/);
+  assert.match(page, /<option value="\d+" selected>Factures<\/option>/);
+
+  // Renommer (et refuser un nom déjà pris)
+  await admin.req(`/categories/${fa.id}/renommer`, { method: 'POST', form: { name: 'Factures 2026' } });
+  await admin.req(`/categories/${fa.id}/renommer`, { method: 'POST', form: { name: 'comptes rendus' } });
+  assert.deepEqual((await all<{ name: string }>('SELECT name FROM lectio.categories ORDER BY id')).map((c) => c.name), ['Comptes rendus', 'Factures 2026']);
+
+  // Supprimer : le document reste, sans catégorie
+  await admin.req(`/categories/${fa.id}/supprimer`, { method: 'POST', form: {} });
+  const doc = await all<{ category_id: number | null }>('SELECT category_id FROM lectio.documents WHERE id = ?', id);
+  assert.equal(doc.length, 1);
+  assert.equal(doc[0].category_id, null);
+  assert.equal((await list(`cat=${fa.id}`)).n, 0);
+
+  // Lecteur : voit et filtre, mais ne gère ni ne classe
+  const reader = new Client();
+  await reader.login('lecteur@lectio.test');
+  assert.match(await reader.page('/'), /cat-chip/);
+  assert.equal((await reader.req('/categories')).status, 403);
+  assert.equal((await reader.req(`/documents/${id}/categorie`, { method: 'POST', json: { category_id: String(cr.id) } })).status, 403);
+  const acts = (await all<{ action: string }>('SELECT action FROM lectio.audit_log')).map((a) => a.action);
+  for (const a of ['category.created', 'category.renamed', 'category.deleted', 'document.categorized']) assert.ok(acts.includes(a), a);
+});
