@@ -6,6 +6,7 @@ import { fmtDate, fmtSize, num, readingTime } from '../lib/format.ts';
 import { escapeHtml, html, join, raw, type SafeHtml } from '../lib/html.ts';
 import { idParam, qs } from '../lib/validate.ts';
 import { PARSER_VERSION } from '../pages/extract.ts';
+import { segments, stripMarks } from '../pages/format.ts';
 import { viewerShell } from '../views/layout.ts';
 import { badge, csrf, empty, icon } from '../views/ui.ts';
 
@@ -91,7 +92,7 @@ function metaLine(d: ListRow): string {
 }
 
 function snippetHtml(s: string): SafeHtml {
-  return raw(escapeHtml(s.replace(/[\n\f\u2028\t]+/g, ' ')).replace(/\[\[\[/g, '<mark>').replace(/\]\]\]/g, '</mark>'));
+  return raw(escapeHtml(stripMarks(s).replace(/[\n\f\u2028\t]+/g, ' ')).replace(/\[\[\[/g, '<mark>').replace(/\]\]\]/g, '</mark>'));
 }
 
 function docItem(d: ListRow, active: boolean, link: (id: number) => string): SafeHtml {
@@ -118,12 +119,27 @@ function listItems(rows: ListRow[], selected: number | null, link: (id: number) 
 }
 
 /** Premier paragraphe court, sans ponctuation finale : affiché comme titre (même règle que viewer.js). */
-export const looksLikeTitle = (p: string): boolean => p.length > 0 && p.length <= 100 && !/[.;:,]$/.test(p);
+export const looksLikeTitle = (marked: string): boolean => {
+  const p = stripMarks(marked);
+  return p.length > 0 && p.length <= 100 && !/[.;:,]$/.test(p);
+};
+
+const LINE_SEP = String.fromCharCode(0x2028);
+
+/** Paragraphe marqué -> HTML échappé, avec <strong> / <em> (même rendu que viewer.js). */
+function inlineHtml(p: string): SafeHtml {
+  return join(segments(p.split(LINE_SEP).join(String.fromCharCode(10))).map((s) => {
+    let h = html`${s.text}`;
+    if (s.italic) h = html`<em>${h}</em>`;
+    if (s.bold) h = html`<strong>${h}</strong>`;
+    return h;
+  }));
+}
 
 /** Texte normalisé -> HTML échappé (même rendu que viewer.js). */
 function renderText(text: string): SafeHtml {
   return join(text.split('\f').map((page, i) => html`${i ? raw('<hr class="page-break">') : ''}${page.split('\n').map((p, j) =>
-    html`<p ${i === 0 && j === 0 && looksLikeTitle(p) ? raw('class="title"') : ''}>${p.replace(/\u2028/g, '\n')}</p>`)}`));
+    html`<p ${i === 0 && j === 0 && looksLikeTitle(p) ? raw('class="title"') : ''}>${inlineHtml(p)}</p>`)}`));
 }
 
 r.get('/', requirePerm('docs:read'), async (req: Request, res) => {

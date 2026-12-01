@@ -1,5 +1,6 @@
 import { PagesError } from './errors.ts';
 import { Pb } from './protobuf.ts';
+import { readAttributeTable, readStyle, STYLE_TYPES, type AttrEntry, type StyleProps } from './format.ts';
 
 /**
  * Format iWork « IWA » (Pages 5 et suivants, 2013 →).
@@ -18,12 +19,16 @@ export const KIND = { BODY: 0, HEADER: 1, FOOTNOTE: 2, TEXTBOX: 3, NOTE: 4, CELL
 export interface StorageText {
   kind: number;
   text: string;
+  /** Styles de paragraphe et de caractère par index (vides si absents). */
+  paraStyles: AttrEntry[];
+  charStyles: AttrEntry[];
 }
 
 const utf8 = new TextDecoder('utf-8');
 const utf8Strict = new TextDecoder('utf-8', { fatal: true });
 
 export interface IwaObject {
+  id: number;
   type: number;
   payload: Uint8Array;
 }
@@ -34,9 +39,12 @@ export function* iwaObjects(data: Uint8Array): Generator<IwaObject> {
   while (!r.done) {
     const info = new Pb(r.bytes());
     const messages: { type: number; length: number }[] = [];
+    let id = 0;
     while (!info.done) {
       const [field, wire] = info.tag();
-      if (field === 2 && wire === 2) {
+      if (field === 1 && wire === 0) {
+        id = info.varint();
+      } else if (field === 2 && wire === 2) {
         const mi = new Pb(info.bytes());
         let type = -1;
         let length = -1;
@@ -52,7 +60,7 @@ export function* iwaObjects(data: Uint8Array): Generator<IwaObject> {
         info.skip(wire);
       }
     }
-    for (const m of messages) yield { type: m.type, payload: r.take(m.length) };
+    for (const m of messages) yield { id, type: m.type, payload: r.take(m.length) };
   }
 }
 
@@ -61,13 +69,26 @@ export function readStorage(payload: Uint8Array): StorageText {
   const r = new Pb(payload);
   let kind: number = KIND.TEXTBOX; // valeur par défaut du schéma
   const parts: string[] = [];
+  let paraStyles: AttrEntry[] = [];
+  let charStyles: AttrEntry[] = [];
   while (!r.done) {
     const [field, wire] = r.tag();
     if (field === 1 && wire === 0) kind = r.varint();
     else if (field === 3 && wire === 2) parts.push(utf8.decode(r.bytes()));
+    else if (field === 5 && wire === 2) paraStyles = safeTable(r.bytes());
+    else if (field === 8 && wire === 2) charStyles = safeTable(r.bytes());
     else r.skip(wire);
   }
-  return { kind, text: parts.join('') };
+  return { kind, text: parts.join(''), paraStyles, charStyles };
+}
+
+/** Une table de styles illisible n'empêche jamais l'affichage du texte. */
+function safeTable(buf: Uint8Array): AttrEntry[] {
+  try {
+    return readAttributeTable(buf);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -97,18 +118,24 @@ export function looksLikeStorage(payload: Uint8Array): StorageText | null {
         r.skip(wire);
       }
     }
-    return parts.length && tables ? { kind, text: parts.join('') } : null;
+    return parts.length && tables ? { kind, text: parts.join(''), paraStyles: [], charStyles: [] } : null;
   } catch {
     return null;
   }
 }
 
-/** Extrait tous les textes d'un flux IWA décompressé. */
-export function iwaStorages(data: Uint8Array, opts: { heuristic?: boolean } = {}): StorageText[] {
+/** Extrait tous les textes d'un flux IWA décompressé (et, si `styles` est fourni, les styles gras / italique). */
+export function iwaStorages(data: Uint8Array, opts: { heuristic?: boolean; styles?: Map<number, StyleProps> } = {}): StorageText[] {
   const out: StorageText[] = [];
   for (const obj of iwaObjects(data)) {
     if (STORAGE_TYPES.has(obj.type)) out.push(readStorage(obj.payload));
-    else if (opts.heuristic) {
+    else if (opts.styles && STYLE_TYPES.has(obj.type)) {
+      try {
+        opts.styles.set(obj.id, readStyle(obj.payload));
+      } catch {
+        /* style illisible : ignoré */
+      }
+    } else if (opts.heuristic) {
       const s = looksLikeStorage(obj.payload);
       if (s) out.push(s);
     }

@@ -4,6 +4,7 @@ import { iwaStorages, KIND, type StorageText } from './iwa.ts';
 import { iwaUncompress } from './snappy.ts';
 import { normalizeText, textStats, truncateText, type TextStats } from './text.ts';
 import { extractXml } from './xml09.ts';
+import { applyFormatting, resolver, type StyleProps } from './format.ts';
 import { isZip, ZipReader } from './zip.ts';
 
 /**
@@ -20,7 +21,7 @@ import { isZip, ZipReader } from './zip.ts';
  * Incrémentez PARSER_VERSION à chaque amélioration de l'extraction : les documents analysés
  * avec une version antérieure sont signalés et peuvent être réanalysés.
  */
-export const PARSER_VERSION = 1;
+export const PARSER_VERSION = 2; // 2 : gras et italique
 
 export interface PagesLimits {
   maxEntries: number;
@@ -124,14 +125,14 @@ function sortIwa(names: string[]): string[] {
   });
 }
 
-function storagesFrom(zip: ZipReader, names: string[], budget: Budget, warnings: string[], heuristic: boolean): (StorageText & { file: string })[] {
+function storagesFrom(zip: ZipReader, names: string[], budget: Budget, warnings: string[], heuristic: boolean, styles: Map<number, StyleProps>): (StorageText & { file: string })[] {
   const out: (StorageText & { file: string })[] = [];
   for (const name of sortIwa(names)) {
     const isMain = /(^|\/)Document\.iwa$/.test(name);
     try {
       const raw = zip.read(name, { onSize: (n) => budget.consume(n) });
       const data = iwaUncompress(raw, budget);
-      for (const s of iwaStorages(data, { heuristic })) out.push({ ...s, file: name });
+      for (const s of iwaStorages(data, { heuristic, styles })) out.push({ ...s, file: name });
     } catch (err) {
       if (err instanceof PagesError && (err.code === 'too_large' || err.code === 'encrypted' || isMain)) throw err;
       warnings.push(`Partie ${name.split('/').pop()} ignorée (illisible).`);
@@ -141,8 +142,9 @@ function storagesFrom(zip: ZipReader, names: string[], budget: Budget, warnings:
 }
 
 /** Assemble le texte : corps, puis zones de texte, puis notes de bas de page. */
-function assemble(storages: (StorageText & { file: string })[]): string {
-  const clean = (s: StorageText) => normalizeText(s.text);
+function assemble(storages: (StorageText & { file: string })[], styles: Map<number, StyleProps>): string {
+  const resolve = resolver(styles);
+  const clean = (s: StorageText) => normalizeText(applyFormatting(s.text, s.paraStyles, s.charStyles, resolve));
   const body = storages.filter((s) => s.kind === KIND.BODY).map(clean).filter(Boolean);
   const boxes = storages
     .filter((s) => s.kind === KIND.TEXTBOX && !/Stylesheet/i.test(s.file))
@@ -158,13 +160,14 @@ function assemble(storages: (StorageText & { file: string })[]): string {
 
 function extractIwa(zip: ZipReader, iwaNames: string[], budget: Budget, warnings: string[]): string {
   if (!iwaNames.length) throw new PagesError('not_pages', 'aucun fichier .iwa');
-  let storages = storagesFrom(zip, iwaNames, budget, warnings, false);
+  const styles = new Map<number, StyleProps>();
+  let storages = storagesFrom(zip, iwaNames, budget, warnings, false, styles);
   if (!storages.length) {
     // Registre iWork inattendu : reconnaissance du texte par la structure des messages
-    storages = storagesFrom(zip, iwaNames, budget, warnings, true);
+    storages = storagesFrom(zip, iwaNames, budget, warnings, true, styles);
     if (storages.length) warnings.push('Texte reconnu par analyse structurelle (version de Pages inhabituelle).');
   }
-  return assemble(storages);
+  return assemble(storages, styles);
 }
 
 function extractFromZip(zip: ZipReader, limits: PagesLimits, budget: Budget, depth: number): PagesContent {

@@ -11,7 +11,39 @@ import { migrate } from './migrate.ts';
 import { hashPassword } from '../lib/security.ts';
 import { putFile } from '../lib/storage.ts';
 import { analyzeDocument } from '../services/documents.ts';
-import { modernPages, pagePng, pages09 } from '../../scripts/sample-pages.ts';
+import { iwaArchive, modernPages, pagePng, pages09, PbWriter, zip } from '../../scripts/sample-pages.ts';
+
+/** Document mis en forme : titre en gras (style de paragraphe), mots en gras et en italique (styles de caractère). */
+function formattedSample(): Buffer {
+  const P = String.fromCharCode(0x2029);
+  const text = ['Note de synthèse', 'Les points essentiels sont en gras et les nuances en italique.', 'Décision : le budget est approuvé à l’unanimité.'].join(P);
+  const ref = (id: number) => new PbWriter().uint(1, id).finish();
+  const table = (entries: [number, number | null][]) => {
+    const w = new PbWriter();
+    for (const [index, id] of entries) {
+      const e = new PbWriter().uint(1, index);
+      if (id !== null) e.bytes(2, ref(id));
+      w.bytes(1, e.finish());
+    }
+    return w.finish();
+  };
+  const style = (bold?: boolean, italic?: boolean) => {
+    const props = new PbWriter();
+    if (bold !== undefined) props.uint(1, bold ? 1 : 0);
+    if (italic !== undefined) props.uint(2, italic ? 1 : 0);
+    return new PbWriter().bytes(1, new PbWriter().string(1, 'style').finish()).bytes(11, props.finish()).finish();
+  };
+  const at = (w: string) => text.indexOf(w);
+  const storage = new PbWriter().uint(1, 0).string(3, text)
+    .bytes(5, table([[0, 100], [at('Les'), null]]))
+    .bytes(8, table([[0, null], [at('en gras'), 200], [at(' et les'), null], [at('en italique'), 201], [at('.' + P + 'D'), null], [at('Décision'), 200], [at(' : le'), null], [at('approuvé'), 200], [at(' à l'), null]]))
+    .finish();
+  return zip([
+    { name: 'Index/Document.iwa', data: iwaArchive([{ id: 10, type: 2001, payload: storage }]) },
+    { name: 'Index/DocumentStylesheet.iwa', data: iwaArchive([{ id: 100, type: 2022, payload: style(true) }, { id: 200, type: 2021, payload: style(true) }, { id: 201, type: 2021, payload: style(undefined, true) }]) },
+    { name: 'preview.jpg', data: Buffer.alloc(0) },
+  ].filter((e) => e.data.length));
+}
 
 /** Mot de passe des comptes de démonstration (à ne jamais réutiliser en production). */
 export const DEMO_PASSWORD = 'Lectio-Demo-2026!';
@@ -44,6 +76,7 @@ const para = (n: number, seed: string) =>
   ).join('\u2029');
 
 const samples: [string, Buffer][] = [
+  ['Note de synthèse (mise en forme).pages', formattedSample()],
   ['Rapport d’activité 2026.pages', modernPages({
     body: `Rapport d’activité 2026\u2029Synthèse\u2029${para(8, 'Point')}\u000cAnnexes\u2029${para(6, 'Annexe')}`,
     footnotes: ['Chiffres arrêtés au 30 novembre 2026.'],

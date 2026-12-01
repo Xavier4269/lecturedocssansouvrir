@@ -6,7 +6,7 @@ import { csrfMiddleware, requireUser, sessionMiddleware, wantsJson } from './lib
 import { sqlNow } from './lib/format.ts';
 import { html } from './lib/html.ts';
 import { safeEqual } from './lib/security.ts';
-import { processStaleUploads } from './services/documents.ts';
+import { processStaleUploads, reanalyzeOutdated } from './services/documents.ts';
 import { appPage, authPage } from './views/layout.ts';
 import { empty } from './views/ui.ts';
 
@@ -71,11 +71,13 @@ app.get('/sante', async (_req, res) => {
 // ---------------------------------------------------------------------------
 // Tâche planifiée (Vercel Cron) : nettoyage, relance des analyses interrompues
 // ---------------------------------------------------------------------------
-export async function housekeeping(): Promise<{ reanalyzed: number }> {
+export async function housekeeping(): Promise<{ reanalyzed: number; upgraded: number }> {
   await run('DELETE FROM lectio.sessions WHERE expires_at < ? OR last_seen_at < ?', sqlNow(), sqlNow(-config.sessionIdleMinutes * 60_000));
   await run('DELETE FROM lectio.user_tokens WHERE expires_at < ?', sqlNow(-7 * 86_400_000));
   await run('DELETE FROM lectio.rate_limits WHERE reset_at < now()');
-  return { reanalyzed: await processStaleUploads() };
+  const reanalyzed = await processStaleUploads();
+  const upgraded = (await reanalyzeOutdated(null, 30_000)).done;
+  return { reanalyzed, upgraded };
 }
 
 app.get('/taches/quotidiennes', async (req, res) => {

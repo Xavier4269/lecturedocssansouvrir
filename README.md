@@ -29,7 +29,7 @@ La position de lecture de chaque document est conservée pendant la session. San
 - **Pages '08 / '09** : `index.xml` ou `index.xml.gz`.
 - Un `.zip` contenant l'un de ces formats (téléchargement iCloud, par exemple).
 
-Les sauts de ligne, de paragraphe et de page sont conservés. Les images, tableaux et formes ne font pas partie du texte : l'onglet « Première page » en montre l'aperçu visuel. Un document protégé par mot de passe est signalé clairement (son contenu est chiffré). L'extraction est écrite sans dépendance externe ; elle est bornée (taille par entrée, budget total de décompression, vérification CRC-32) pour résister aux fichiers piégés.
+Les sauts de ligne, de paragraphe et de page sont conservés, ainsi que le **gras** et l’*italique* (styles de caractère et de paragraphe, avec leur héritage). Les documents importés avant cette version sont réanalysés automatiquement (tâche nocturne, au démarrage du serveur, ou Paramètres › Réanalyser maintenant). Les images, tableaux et formes ne font pas partie du texte : l'onglet « Première page » en montre l'aperçu visuel. Un document protégé par mot de passe est signalé clairement (son contenu est chiffré). L'extraction est écrite sans dépendance externe ; elle est bornée (taille par entrée, budget total de décompression, vérification CRC-32) pour résister aux fichiers piégés.
 
 ## Déploiement : Vercel + Supabase
 
@@ -92,7 +92,7 @@ npm start         # http://localhost:3000
 Comptes de démonstration créés par `npm run seed` : `demo@lectio.test` (administrateur) et `lecteur@lectio.test` (lecture seule). Le mot de passe est défini dans [src/db/seed.ts](src/db/seed.ts) (`DEMO_PASSWORD`). Sans Supabase, les fichiers sont enregistrés dans `./data/files`.
 
 ```powershell
-npm test          # 31 tests : lecteur .pages, sécurité, parcours complet sur une vraie base
+npm test          # 34 tests : lecteur .pages, sécurité, parcours complet sur une vraie base
 ```
 
 ```powershell
