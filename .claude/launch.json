@@ -1,0 +1,21 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lectio-db",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/local-db.ts"],
+      "port": 5433
+    },
+    {
+      "name": "lectio",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["src/server.ts"],
+      "port": 3000,
+      "env": {
+        "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/postgres",
+        "DATABASE_POOL_MAX": "1"
+      }
+    }
+  ]
+}

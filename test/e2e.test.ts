@@ -1,0 +1,275 @@
+/**
+ * Test de bout en bout : vraie base PostgreSQL (PGlite), migrations, serveur HTTP,
+ * connexion, import d'un .pages, analyse, lecture, recherche, droits, CSRF, journal d'audit.
+ */
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { modernPages, pagePng, zip } from '../scripts/sample-pages.ts';
+
+const port = 56000 + (process.pid % 1000);
+const dataDir = `./data-test-e2e-${process.pid}`;
+process.env.DATABASE_URL = `postgres://postgres@127.0.0.1:${port}/postgres`;
+process.env.DATABASE_POOL_MAX = '1';
+process.env.DATA_DIR = dataDir;
+process.env.BASE_URL = 'http://127.0.0.1';
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+const db = await PGlite.create();
+const pgServer = new PGLiteSocketServer({ db, port, host: '127.0.0.1' });
+await pgServer.start();
+
+const { migrate } = await import('../src/db/migrate.ts');
+const { run, sql, all } = await import('../src/db/index.ts');
+const { hashPassword } = await import('../src/lib/security.ts');
+const { default: app } = await import('../src/app.ts');
+
+const PASSWORD = 'Test-Bout-En-Bout-2026';
+let server: Server;
+let base = '';
+
+before(async () => {
+  await migrate(() => {});
+  await migrate(() => {}); // idempotent
+  const hash = await hashPassword(PASSWORD);
+  await run("INSERT INTO lectio.users (email, name, role, password_hash) VALUES ('admin@lectio.test', 'Alice Admin', 'admin', ?)", hash);
+  await run("INSERT INTO lectio.users (email, name, role, password_hash) VALUES ('lecteur@lectio.test', 'Luc Lecteur', 'lecteur', ?)", hash);
+  await run("UPDATE lectio.settings SET value = '0' WHERE key = 'enforce_2fa'");
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+after(async () => {
+  server?.close();
+  await sql.end({ timeout: 2 });
+  await pgServer.stop();
+  await db.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+/** Petit client HTTP avec cookies. */
+class Client {
+  cookies = new Map<string, string>();
+  csrf = '';
+
+  async req(path: string, init: RequestInit & { json?: unknown; form?: Record<string, string> } = {}): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (this.cookies.size) headers.set('Cookie', [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '));
+    let body = init.body;
+    if (init.json !== undefined) {
+      headers.set('Content-Type', 'application/json');
+      headers.set('Accept', 'application/json');
+      headers.set('X-CSRF-Token', this.csrf);
+      body = JSON.stringify(init.json);
+    }
+    if (init.form) {
+      headers.set('Content-Type', 'application/x-www-form-urlencoded');
+      body = new URLSearchParams({ _csrf: this.csrf, ...init.form }).toString();
+    }
+    const res = await fetch(base + path, { ...init, headers, body, redirect: 'manual' });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';');
+      const i = pair.indexOf('=');
+      const v = pair.slice(i + 1);
+      if (v) this.cookies.set(pair.slice(0, i), v);
+      else this.cookies.delete(pair.slice(0, i));
+    }
+    return res;
+  }
+
+  async page(path: string): Promise<string> {
+    const res = await this.req(path);
+    const text = await res.text();
+    const m = /name="_csrf" value="([^"]+)"/.exec(text) ?? /data-csrf="([^"]+)"/.exec(text);
+    if (m) this.csrf = m[1];
+    return text;
+  }
+
+  async login(email: string): Promise<void> {
+    await this.page('/connexion');
+    const res = await this.req('/connexion', { method: 'POST', form: { email, password: PASSWORD, next: '' } });
+    assert.equal(res.status, 302, 'connexion');
+    await this.page('/');
+  }
+
+  async upload(name: string, data: Buffer): Promise<{ id: number; analysis: Response }> {
+    const init = await this.req('/documents/televersement', { method: 'POST', json: { name, size: data.length } });
+    assert.equal(init.status, 200, 'préparation du téléversement');
+    const { id, upload } = (await init.json()) as { id: number; upload: { url: string; headers: Record<string, string>; direct: boolean } };
+    assert.equal(upload.direct, false);
+    const put = await this.req(upload.url, { method: 'PUT', body: new Uint8Array(data), headers: { ...upload.headers, 'X-CSRF-Token': this.csrf } });
+    assert.equal(put.status, 204, 'envoi du fichier');
+    const analysis = await this.req(`/documents/${id}/analyser`, { method: 'POST', json: {} });
+    return { id, analysis };
+  }
+}
+
+const BODY = 'Compte rendu du conseil\u2029Le conseil a validé le budget prévisionnel.\u2028Unanimité.\u000cAnnexe : calendrier des réunions.';
+const DOC = modernPages({ body: BODY, preview: pagePng(80, 110) });
+
+test('accès anonyme refusé, en-têtes de sécurité présents', async () => {
+  const c = new Client();
+  const res = await c.req('/');
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get('location') ?? '', /^\/connexion/);
+  assert.match(res.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  const api = await c.req('/documents/1/texte', { headers: { Accept: 'application/json' } });
+  assert.equal(api.status, 401);
+  const health = await c.req('/sante');
+  assert.deepEqual(await health.json(), { ok: true });
+});
+
+test('connexion : mauvais mot de passe refusé', async () => {
+  const c = new Client();
+  await c.page('/connexion');
+  const res = await c.req('/connexion', { method: 'POST', form: { email: 'admin@lectio.test', password: 'faux-mot-de-passe' } });
+  assert.equal(res.status, 401);
+});
+
+test('parcours complet : import, analyse, lecture, recherche, aperçu, téléchargement', async () => {
+  const c = new Client();
+  await c.login('admin@lectio.test');
+  assert.match(await c.page('/'), /Aucun document/);
+
+  const { id, analysis } = await c.upload('Compte rendu.pages', DOC);
+  assert.equal(analysis.status, 200);
+  assert.equal(((await analysis.json()) as { status: string }).status, 'ready');
+
+  const text = await c.req(`/documents/${id}/texte`);
+  assert.equal(text.status, 200);
+  assert.equal(text.headers.get('cache-control'), 'no-store');
+  assert.equal(await text.text(), 'Compte rendu du conseil\nLe conseil a validé le budget prévisionnel.\u2028Unanimité.\fAnnexe : calendrier des réunions.');
+
+  const pageHtml = await c.page(`/?doc=${id}`);
+  assert.match(pageHtml, /<p class="title">Compte rendu du conseil<\/p>/);
+  assert.match(pageHtml, /data-id="\d+" data-title="Compte rendu"/);
+
+  const found = await c.req('/?q=budget&fragment=liste');
+  assert.equal(found.headers.get('x-doc-count'), '1');
+  assert.match(await found.text(), /<mark>budget<\/mark>/);
+  const none = await c.req('/?q=inexistant&fragment=liste');
+  assert.equal(none.headers.get('x-doc-count'), '0');
+  const byTitle = await c.req('/?q=Compte%20rendu&fragment=liste');
+  assert.equal(byTitle.headers.get('x-doc-count'), '1');
+
+  const img = await c.req(`/documents/${id}/apercu`);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await img.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+
+  const dl = await c.req(`/documents/${id}/telecharger`);
+  assert.equal(dl.status, 200);
+  assert.match(dl.headers.get('content-disposition') ?? '', /attachment/);
+  assert.deepEqual(Buffer.from(await dl.arrayBuffer()), DOC);
+
+  // Doublon : refusé et retiré
+  const dup = await c.upload('Copie.pages', DOC);
+  assert.equal(dup.analysis.status, 409);
+  assert.equal(((await dup.analysis.json()) as { duplicateOf: number }).duplicateOf, id);
+
+  // Fichier invalide : erreur explicite
+  const bad = await c.upload('Faux.pages', zip([{ name: 'readme.txt', data: Buffer.from('pas un document Pages') }]));
+  assert.equal(bad.analysis.status, 422);
+  assert.match(((await bad.analysis.json()) as { error: string }).error, /ne contient pas de document Pages/);
+
+  // Extension refusée dès la préparation
+  const pdf = await c.req('/documents/televersement', { method: 'POST', json: { name: 'x.pdf', size: 1000 } });
+  assert.equal(pdf.status, 400);
+
+  // Renommage puis suppression
+  const ren = await c.req(`/documents/${id}/renommer`, { method: 'POST', form: { title: 'Conseil de novembre' } });
+  assert.equal(ren.status, 302);
+  assert.match(await c.page('/'), /Conseil de novembre/);
+  const del = await c.req(`/documents/${bad.id}/supprimer`, { method: 'POST', form: {} });
+  assert.equal(del.status, 302);
+
+  // Journal d'audit alimenté, et en ajout seul
+  const actions = (await all<{ action: string }>('SELECT action FROM lectio.audit_log')).map((a) => a.action);
+  for (const a of ['auth.login', 'document.analyzed', 'document.viewed', 'document.downloaded', 'document.renamed', 'document.deleted', 'document.duplicate_removed']) {
+    assert.ok(actions.includes(a), `audit ${a}`);
+  }
+  await assert.rejects(run('DELETE FROM lectio.audit_log'), /ajout seul/);
+  const hist = await all<{ operation: string; new_data: Record<string, unknown> | null }>("SELECT operation, new_data FROM lectio.data_history WHERE table_name = 'documents'");
+  assert.ok(hist.length >= 3);
+  assert.ok(hist.every((h) => !h.new_data || !('content_text' in h.new_data)), 'le texte intégral n’est pas copié dans l’historique');
+});
+
+test('CSRF et droits : jeton obligatoire, lecteur sans écriture', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  const noToken = await admin.req('/documents/televersement', {
+    method: 'POST', body: JSON.stringify({ name: 'a.pages', size: 100 }), headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  });
+  assert.equal(noToken.status, 403);
+  const foreign = await admin.req('/documents/televersement', {
+    method: 'POST', json: { name: 'a.pages', size: 100 }, headers: { Origin: 'https://attaquant.example' },
+  });
+  assert.equal(foreign.status, 403);
+
+  const reader = new Client();
+  await reader.login('lecteur@lectio.test');
+  const up = await reader.req('/documents/televersement', { method: 'POST', json: { name: 'a.pages', size: 100 } });
+  assert.equal(up.status, 403);
+  const users = await reader.req('/utilisateurs');
+  assert.equal(users.status, 403);
+  const list = await reader.page('/');
+  assert.doesNotMatch(list, /id="upload-btn"/);
+  assert.match(list, /Conseil de novembre/);
+});
+
+test('administration : invitation et lien d’activation', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  await admin.page('/utilisateurs');
+  const res = await admin.req('/utilisateurs', { method: 'POST', form: { name: 'Nina Nouvelle', email: 'nina@lectio.test', role: 'editeur' } });
+  assert.equal(res.status, 200);
+  const page = await res.text();
+  const link = /(http:\/\/127\.0\.0\.1\/mot-de-passe\/[A-Za-z0-9_-]+)/.exec(page)?.[1];
+  assert.ok(link, 'lien d’invitation affiché');
+  const nina = new Client();
+  const path = new URL(link!).pathname;
+  await nina.page(path);
+  const set = await nina.req(path, { method: 'POST', form: { password: 'Choix-Personnel-Solide-2026', confirm: 'Choix-Personnel-Solide-2026' } });
+  assert.equal(set.status, 302);
+  const again = await nina.req(path);
+  assert.equal(again.status, 302, 'lien à usage unique');
+});
+
+/** Statut de lecture affiché pour chaque document de la liste : id -> '1' (lu) ou '0'. */
+const readStates = (page: string) => new Map([...page.matchAll(/data-id="([0-9]+)"[^>]*?data-read="([01])"/g)].map((m) => [Number(m[1]), m[2]]));
+
+test('marquer comme lu : statut propre à chaque utilisateur, réversible', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  const { id } = await admin.upload('Note interne.pages', modernPages({ body: 'Note interne Texte à lire.' }));
+  let page = await admin.page(`/?doc=${id}`);
+  assert.equal(readStates(page).get(id), '0');
+  assert.match(page, /Marquer comme lu/);
+
+  const mark = await admin.req(`/documents/${id}/lu`, { method: 'POST', json: { lu: '1' } });
+  assert.deepEqual(await mark.json(), { id, read: true });
+  page = await admin.page(`/?doc=${id}`);
+  assert.equal(readStates(page).get(id), '1');
+  assert.ok(page.includes('<span>Lu</span>'));
+
+  // Un autre utilisateur le voit toujours comme non lu
+  const reader = new Client();
+  await reader.login('lecteur@lectio.test');
+  assert.equal(readStates(await reader.page(`/?doc=${id}`)).get(id), '0');
+
+  // « Non lus d'abord » : les documents lus passent après les non lus
+  const order = [...readStates(await admin.page('/?tri=nonlus')).values()];
+  assert.ok(order.length >= 2);
+  assert.deepEqual(order, [...order].sort());
+
+  // Formulaire classique (sans JavaScript) pour annuler
+  const undo = await admin.req(`/documents/${id}/lu`, { method: 'POST', form: { lu: '0' } });
+  assert.equal(undo.status, 302);
+  assert.equal(readStates(await admin.page(`/?doc=${id}`)).get(id), '0');
+});
