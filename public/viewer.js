@@ -25,6 +25,7 @@
   const canWrite = body.getAttribute('data-can-write') === '1';
   const maxUpload = Number(body.getAttribute('data-max-upload')) || 0;
   const hasPreviewPane = Boolean(sheet && scroller);
+  const catKey = body.getAttribute('data-cat') || '';
   const titleSuffix = document.title.includes(' · ') ? document.title.slice(document.title.lastIndexOf(' · ')) : '';
 
   // ---------------------------------------------------------------------------
@@ -57,6 +58,7 @@
     if (term) u.set('q', term);
     const tri = document.querySelector('select[name="tri"]');
     if (tri && tri.value !== 'recent') u.set('tri', tri.value);
+    if (catKey) u.set('cat', catKey);
     if (id) u.set('doc', String(id));
     if ((v || view) === 'image') u.set('vue', 'image');
     return '/?' + u.toString();
@@ -299,6 +301,8 @@
     preview.querySelectorAll('form[data-doc-action]').forEach((f) => { f.action = '/documents/' + id + '/' + f.dataset.docAction; });
     const rename = $('pv-rename');
     if (rename) rename.value = a.dataset.title;
+    const catSelect = $('pv-category');
+    if (catSelect) catSelect.value = a.dataset.category || '';
     const menu = $('pv-menu');
     if (menu) menu.removeAttribute('open');
     setReadButton(a);
@@ -357,6 +361,24 @@
 
   if (readForm) {
     readForm.addEventListener('submit', (e) => { e.preventDefault(); toggleRead(); });
+  }
+
+  // Classement : enregistré sans recharger la page, puis liste rafraîchie (filtre et recherche conservés)
+  const catSelect = $('pv-category');
+  if (catSelect) {
+    catSelect.addEventListener('change', (e) => {
+      e.stopPropagation(); // pas d'envoi classique du formulaire (app.js)
+      const id = current;
+      const a = itemById(id);
+      const previous = a ? a.dataset.category || '' : '';
+      api('POST', '/documents/' + id + '/categorie', { category_id: catSelect.value })
+        .then(() => { if (a) a.dataset.category = catSelect.value; search(); })
+        .catch((err) => {
+          catSelect.value = previous;
+          notice.textContent = '';
+          notice.appendChild(flashBox('error', err.message || 'Classement non enregistré.'));
+        });
+    });
   }
 
   /** Recalcule le surlignage du document affiché (après une nouvelle recherche). */
@@ -616,6 +638,7 @@
     if (term) u.set('q', term);
     const tri = document.querySelector('select[name="tri"]');
     if (tri && tri.value !== 'recent') u.set('tri', tri.value);
+    if (catKey) u.set('cat', catKey);
     if (current) u.set('doc', String(current));
     u.set('fragment', 'liste');
     fetch('/?' + u.toString(), { credentials: 'same-origin', headers: { Accept: 'text/html' } }).then((res) => {
@@ -625,10 +648,18 @@
     }).then(({ html, n }) => {
       if (seq !== searchSeq) return;
       list.innerHTML = html; // fragment rendu et échappé par le serveur
-      if (count) count.textContent = n + (n >= 1000 ? '+' : '') + ' document' + (n > 1 ? 's' : '') + (term ? ' trouvé' + (n > 1 ? 's' : '') : '');
+      if (count) {
+        count.textContent = n + (n >= 1000 ? '+' : '') + ' document' + (n > 1 ? 's' : '') + (term ? ' trouvé' + (n > 1 ? 's' : '') : '');
+        if (unreadCount) {
+          count.append(' · ', unreadCount, document.createTextNode(' non lus'));
+        }
+      }
       try { history.replaceState(null, '', urlFor(current)); } catch (_) { /* ignoré */ }
-      // Nouveau surlignage dans le document affiché
       refreshUnreadCount();
+      // Métadonnées du document affiché (sa catégorie a pu changer)
+      const shown = itemById(current);
+      if (shown) { metaEl.textContent = shown.dataset.meta; setReadButton(shown); }
+      // Nouveau surlignage dans le document affiché
       if (view === 'text') rehighlight();
     }).catch(() => { window.location.href = urlFor(current); });
   }
@@ -726,7 +757,7 @@
     if (maxUpload && f.size > maxUpload) return Promise.resolve(r.fail('Fichier trop volumineux (maximum ' + fmtMb(maxUpload) + ').'));
     r.state('Préparation…');
     let id = 0;
-    return api('POST', '/documents/televersement', { name: f.name, size: f.size })
+    return api('POST', '/documents/televersement', { name: f.name, size: f.size, category: /^[0-9]+$/.test(catKey) ? Number(catKey) : null })
       .then((init) => {
         id = init.id;
         r.state('Envoi…');

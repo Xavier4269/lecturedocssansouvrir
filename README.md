@@ -16,6 +16,7 @@ La molette, curseur posé sur le document, fait défiler son texte. Même charte
 | `/` | Rechercher (titres et texte intégral, résultats surlignés) |
 | Cadenas | Figer l'aperçu : le survol ne change plus de document |
 | A− / A+ | Taille du texte (mémorisée) |
+| Catégories (en haut de la liste) | Filtrer par catégorie ; « Gérer » pour créer, renommer ou supprimer (les documents d’une catégorie supprimée sont conservés) ; classer un document : menu « … » de l’aperçu ; un import fait depuis une catégorie y est classé |
 | « Marquer comme lu » ou touche `L` | Statut lu / non lu, propre à chaque utilisateur (point bleu et compteur des non lus, tri « Non lus d’abord ») |
 | Onglet « Première page » | Aperçu image enregistré par Pages dans le fichier |
 | Importer, ou glisser-déposer sur la liste | Ajout de fichiers `.pages` (plusieurs à la fois) |
@@ -92,7 +93,7 @@ npm start         # http://localhost:3000
 Comptes de démonstration créés par `npm run seed` : `demo@lectio.test` (administrateur) et `lecteur@lectio.test` (lecture seule). Le mot de passe est défini dans [src/db/seed.ts](src/db/seed.ts) (`DEMO_PASSWORD`). Sans Supabase, les fichiers sont enregistrés dans `./data/files`.
 
 ```powershell
-npm test          # 34 tests : lecteur .pages, sécurité, parcours complet sur une vraie base
+npm test          # 35 tests : lecteur .pages, sécurité, parcours complet sur une vraie base
 ```
 
 ```powershell

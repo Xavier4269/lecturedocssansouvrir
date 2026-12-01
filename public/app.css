@@ -426,3 +426,14 @@ mark { padding: 0 1px; border-radius: 2px; background: #fef08a; color: inherit; 
 .sheet strong { font-weight: 700; color: var(--text); }
 .sheet em { font-style: italic; }
 .sheet p.title strong { font-weight: inherit; }
+/* Catégories */
+.cat-bar { display: flex; flex-wrap: wrap; gap: 5px; max-height: 92px; overflow-y: auto; margin: 0 12px 8px; }
+.cat-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: #fff; color: var(--text-2); font-size: 12.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-chip:hover { border-color: var(--accent-line); color: var(--text); text-decoration: none; }
+.cat-chip b { color: var(--muted); font-weight: 550; font-size: 11.5px; }
+.cat-chip.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.cat-chip.on b { color: var(--accent); }
+.cat-manage { border-style: dashed; color: var(--muted); }
+.cat-manage .icon { width: 13px; height: 13px; }
+.doc-cat { color: var(--accent); font-weight: 550; }
+.cat-rename input { min-width: 180px; }
