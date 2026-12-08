@@ -115,4 +115,4 @@ supabase/migrations/ schéma SQL (appliqué automatiquement)
 scripts/             base locale, fabrique de documents .pages de test
 test/                tests unitaires et de bout en bout
 ```
-sur le portail
+sur le portail.
