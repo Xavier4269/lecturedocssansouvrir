@@ -91,6 +91,13 @@ export const config = {
     serviceKey: supabaseServiceKey,
     bucket: (env.SUPABASE_BUCKET || 'pages').trim(),
   },
+  // Connexion unique via le portail (facultatif) : projet Supabase du portail, clé PUBLIQUE uniquement
+  portal: {
+    url: (env.PORTAL_URL || '').replace(/\/+$/, ''),
+    supabaseUrl: (env.PORTAL_SUPABASE_URL || '').replace(/\/+$/, ''),
+    supabaseKey: env.PORTAL_SUPABASE_KEY || '',
+    appCode: env.PORTAL_APP_CODE || 'transcriptions',
+  },
   cronSecret: env.CRON_SECRET || '',
   secretKey: loadSecret(),
   sessionIdleMinutes: Math.max(5, Number(env.SESSION_IDLE_MINUTES) || 30),
