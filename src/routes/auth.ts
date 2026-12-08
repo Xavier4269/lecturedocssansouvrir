@@ -43,6 +43,7 @@ function loginForm(req: Request, res: Response, error?: string, email = ''): str
       <button class="btn btn-primary btn-block" type="submit">Se connecter</button>
     </form>
     <p class="auth-links"><a href="/mot-de-passe-oublie">Mot de passe oublié ?</a></p>
+    ${config.portal.url ? html`<a class="btn btn-secondary btn-block" href="${config.portal.url}">Se connecter avec le portail</a>` : ''}
   `);
 }
 

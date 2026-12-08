@@ -42,4 +42,17 @@
     if (e.key !== 'Escape') return;
     document.querySelectorAll('details.menu[open]').forEach(function (d) { d.removeAttribute('open'); });
   });
+
+  // Connexion unique depuis le portail : /sso#access_token=…
+  var sso = document.querySelector('form[data-sso]');
+  if (sso) {
+    var m = /(?:^#|&)access_token=([\w.-]+)/.exec(window.location.hash);
+    history.replaceState(null, '', window.location.pathname); // le jeton disparaît de l'adresse et de l'historique
+    if (m) {
+      sso.querySelector('[name=access_token]').value = m[1];
+      sso.submit();
+    } else {
+      sso.insertAdjacentHTML('beforeend', '<div class="flash flash-error"><span>Lien de connexion incomplet. Rouvrez l’application depuis le portail.</span></div>');
+    }
+  }
 })();

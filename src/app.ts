@@ -11,6 +11,7 @@ import { appPage, authPage } from './views/layout.ts';
 import { empty } from './views/ui.ts';
 
 import authRoutes from './routes/auth.ts';
+import ssoRoutes from './routes/sso.ts';
 import viewerRoutes from './routes/viewer.ts';
 import documentRoutes from './routes/documents.ts';
 import adminRoutes from './routes/admin.ts';
@@ -100,6 +101,7 @@ app.use((req, res, next) => {
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
+app.use(ssoRoutes);
 app.use(authRoutes);
 const protectedRoutes = express.Router();
 protectedRoutes.use(requireUser);
