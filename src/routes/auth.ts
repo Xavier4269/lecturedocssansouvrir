@@ -143,7 +143,8 @@ r.post('/connexion/2fa', requireLogin, async (req, res) => {
 r.post('/deconnexion', async (req, res) => {
   if (req.user) await audit(req, 'auth.logout', 'user', req.user.id);
   await destroySession(req, res);
-  res.redirect('/connexion');
+  // Déconnexion unique : on déconnecte aussi du portail
+  res.redirect(config.portal.url ? `${config.portal.url}/?deconnexion=1` : '/connexion');
 });
 
 // ---------------------------------------------------------------------------
