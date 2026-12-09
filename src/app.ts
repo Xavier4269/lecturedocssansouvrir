@@ -43,7 +43,8 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
       "img-src 'self' data:",
       "font-src 'self'",
       `connect-src ${connectSrc}`,
-      "form-action 'self'",
+      // Le portail est autorisé : « Se déconnecter » redirige vers lui (déconnexion unique)
+      `form-action 'self'${config.portal.url ? ' ' + new URL(config.portal.url).origin : ''}`,
       "frame-ancestors 'none'",
       "base-uri 'none'",
       "object-src 'none'",
