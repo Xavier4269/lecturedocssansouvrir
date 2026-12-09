@@ -5,7 +5,11 @@
       "name": "lectio-db",
       "runtimeExecutable": "node",
       "runtimeArgs": ["scripts/local-db.ts"],
-      "port": 5433
+      "port": 5440,
+      "autoPort": false,
+      "env": {
+        "PGLITE_PORT": "5440"
+      }
     },
     {
       "name": "lectio",
@@ -13,8 +17,9 @@
       "runtimeArgs": ["src/server.ts"],
       "port": 3000,
       "env": {
-        "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/postgres",
-        "DATABASE_POOL_MAX": "1"
+        "DATABASE_URL": "postgres://postgres@127.0.0.1:5440/postgres",
+        "DATABASE_POOL_MAX": "1",
+        "BASE_URL": "http://localhost:3000"
       }
     }
   ]

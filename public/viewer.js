@@ -566,10 +566,13 @@
   const hint = $('list-hint');
   function applyWheel() {
     if (!wheelBtn) return;
+    // Liste verrouillée : la molette fait défiler le texte du document survolé, pas la liste.
+    // Le bouton affiche l'action qu'un clic produira.
     wheelBtn.setAttribute('aria-pressed', wheelToPreview ? 'true' : 'false');
+    wheelBtn.textContent = wheelToPreview ? 'Déverrouiller la liste' : 'Verrouiller la liste';
     wheelBtn.title = wheelToPreview
-      ? 'Molette sur la liste : fait défiler le texte de l’aperçu (cliquer pour faire défiler la liste)'
-      : 'Molette sur la liste : fait défiler la liste (cliquer pour faire défiler le texte)';
+      ? 'Liste verrouillée : la molette fait défiler le texte du document survolé. Cliquer pour faire défiler la liste à la molette.'
+      : 'Liste déverrouillée : la molette fait défiler la liste. Cliquer pour faire défiler le texte du document survolé.';
     if (hint) hint.textContent = wheelToPreview
       ? 'Survolez un document pour l’afficher · molette : défiler le texte · Maj + molette : défiler la liste'
       : 'Survolez un document pour l’afficher · molette : défiler la liste · ↑ ↓ : changer de document';

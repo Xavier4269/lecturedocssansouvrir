@@ -10,15 +10,15 @@ La molette, curseur posé sur le document, fait défiler son texte. Même charte
 |---|---|
 | Survoler un document de la liste | Son texte s'affiche en grand à droite (léger délai de 0,1 s pour traverser la liste sans clignotement) |
 | Molette sur le document survolé | Fait défiler le texte affiché |
-| Maj + molette | Fait défiler la liste (ou bouton « souris » pour inverser le comportement) |
+| Maj + molette | Fait défiler la liste ; bouton « Déverrouiller la liste » : la molette fait alors défiler la liste (« Verrouiller la liste » pour revenir) |
+| Ordre de la liste | Automatique : alphabétique, et pour un même nom les années les plus récentes d’abord (« Rapport 2026 » avant « Rapport 2025 ») |
 | ↑ / ↓ | Document précédent / suivant |
 | Page préc. / Page suiv. / Espace / Début / Fin | Défiler le texte |
 | `/` | Rechercher (titres et texte intégral, résultats surlignés) |
 | Cadenas | Figer l'aperçu : le survol ne change plus de document |
 | A− / A+ | Taille du texte (mémorisée) |
-| Catégories (en haut de la liste) | Filtrer par catégorie ; « Gérer » pour créer, renommer ou supprimer (les documents d’une catégorie supprimée sont conservés) ; classer un document : menu « … » de l’aperçu ; un import fait depuis une catégorie y est classé |
+| Catégories (en haut de la liste) | Filtrer par catégorie ; « Gérer » pour créer, renommer ou supprimer (les documents d’une catégorie supprimée sont conservés) ; pastilles « Toutes », « Sans catégorie » et « Gérer » masquables dans Paramètres ; classer un document : menu « … » de l’aperçu ; un import fait depuis une catégorie y est classé |
 | « Marquer comme lu » ou touche `L` | Statut lu / non lu, propre à chaque utilisateur (point bleu et compteur des non lus, tri « Non lus d’abord ») |
-| Onglet « Première page » | Aperçu image enregistré par Pages dans le fichier |
 | Importer, ou glisser-déposer sur la liste | Ajout de fichiers `.pages` (plusieurs à la fois) |
 
 La position de lecture de chaque document est conservée pendant la session. Sans JavaScript, un clic ouvre le même aperçu, rendu par le serveur.
@@ -30,7 +30,7 @@ La position de lecture de chaque document est conservée pendant la session. San
 - **Pages '08 / '09** : `index.xml` ou `index.xml.gz`.
 - Un `.zip` contenant l'un de ces formats (téléchargement iCloud, par exemple).
 
-Les sauts de ligne, de paragraphe et de page sont conservés, ainsi que le **gras** et l’*italique* (styles de caractère et de paragraphe, avec leur héritage). Les documents importés avant cette version sont réanalysés automatiquement (tâche nocturne, au démarrage du serveur, ou Paramètres › Réanalyser maintenant). Les images, tableaux et formes ne font pas partie du texte : l'onglet « Première page » en montre l'aperçu visuel. Un document protégé par mot de passe est signalé clairement (son contenu est chiffré). L'extraction est écrite sans dépendance externe ; elle est bornée (taille par entrée, budget total de décompression, vérification CRC-32) pour résister aux fichiers piégés.
+Les sauts de ligne, de paragraphe et de page sont conservés, ainsi que le **gras** et l’*italique* (styles de caractère et de paragraphe, avec leur héritage). Les documents importés avant cette version sont réanalysés automatiquement (tâche nocturne, au démarrage du serveur, ou Paramètres › Réanalyser maintenant). Les images, tableaux et formes ne font pas partie du texte (l'original reste téléchargeable). Un document protégé par mot de passe est signalé clairement (son contenu est chiffré). L'extraction est écrite sans dépendance externe ; elle est bornée (taille par entrée, budget total de décompression, vérification CRC-32) pour résister aux fichiers piégés.
 
 ## Déploiement : Vercel + Supabase
 
@@ -93,7 +93,7 @@ npm start         # http://localhost:3000
 Comptes de démonstration créés par `npm run seed` : `demo@lectio.test` (administrateur) et `lecteur@lectio.test` (lecture seule). Le mot de passe est défini dans [src/db/seed.ts](src/db/seed.ts) (`DEMO_PASSWORD`). Sans Supabase, les fichiers sont enregistrés dans `./data/files`.
 
 ```powershell
-npm test          # 35 tests : lecteur .pages, sécurité, parcours complet sur une vraie base
+npm test          # 37 tests : lecteur .pages, sécurité, parcours complet sur une vraie base
 ```
 
 ```powershell

@@ -437,3 +437,6 @@ mark { padding: 0 1px; border-radius: 2px; background: #fef08a; color: inherit; 
 .cat-manage .icon { width: 13px; height: 13px; }
 .doc-cat { color: var(--accent); font-weight: 550; }
 .cat-rename input { min-width: 180px; }
+/* Bouton « Verrouiller / Déverrouiller la liste » */
+.wheel-btn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wheel-btn[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }

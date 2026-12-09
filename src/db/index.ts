@@ -138,6 +138,9 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   org_subtitle: 'Documents Pages',
   org_color: '#4f46e5',
   enforce_2fa: '0',
+  cat_show_all: '1',
+  cat_show_none: '1',
+  cat_show_manage: '1',
 };
 
 let current: Record<string, string> = { ...DEFAULT_SETTINGS };
