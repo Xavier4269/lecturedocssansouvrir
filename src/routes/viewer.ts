@@ -257,7 +257,7 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
         </form>
         <button class="icon-btn toggle-icon" type="button" id="lock-btn" hidden aria-pressed="false" title="Figer l'aperçu : le survol de la liste ne change plus de document">${icon('unlock', 'icon when-off')}${icon('lock', 'icon when-on')}</button>
         <a class="btn btn-secondary btn-sm" id="pv-download" href="/documents/${id}/telecharger" title="Télécharger le fichier original">${icon('download')}<span>Original</span></a>
-        ${config.portal.url ? html`<a class="btn btn-secondary btn-sm" id="pv-portal" href="${config.portal.url}" title="Retour au portail">Portail</a>` : ''}
+        ${config.portal.url ? html`<a class="btn btn-secondary btn-sm" id="pv-portal" href="${config.portal.url}" title="Retour au portail">${icon('arrow')}Portail</a>` : ''}
         ${canWrite ? html`<details class="menu" id="pv-menu">
           <summary class="btn btn-ghost btn-sm" title="Autres actions">${icon('more')}</summary>
           <div class="menu-body stack">
