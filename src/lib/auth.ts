@@ -199,6 +199,10 @@ export function verifyCsrf(req: Request): boolean {
 
 export function csrfMiddleware(req: Request, res: Response, next: NextFunction): void {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  // La déconnexion ne doit jamais échouer : si la session a déjà expiré ou a été fermée par le
+  // portail (déconnexion unique), le jeton de la page n'est plus valable. Se déconnecter sans jeton
+  // ne présente pas de risque (la même action existe déjà en GET via /sso/deconnexion).
+  if (req.path === '/deconnexion') return next();
   if (String(req.headers['content-type'] || '').startsWith('multipart/form-data')) {
     res.status(415).send('Type de contenu non pris en charge.');
     return;
