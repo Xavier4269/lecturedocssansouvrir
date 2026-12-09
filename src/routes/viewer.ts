@@ -7,6 +7,8 @@ import { escapeHtml, html, join, raw, type SafeHtml } from '../lib/html.ts';
 import { idParam, qs } from '../lib/validate.ts';
 import { PARSER_VERSION } from '../pages/extract.ts';
 import { segments, stripMarks } from '../pages/format.ts';
+import { compareTitles } from '../lib/sort.ts';
+import { settings } from '../db/index.ts';
 import { viewerShell } from '../views/layout.ts';
 import { badge, csrf, empty, icon } from '../views/ui.ts';
 
@@ -17,13 +19,6 @@ import { badge, csrf, empty, icon } from '../views/ui.ts';
  */
 const r = Router();
 
-const SORTS = {
-  recent: { label: 'Plus récents', sql: 'd.created_at DESC, d.id DESC' },
-  titre: { label: 'Titre (A → Z)', sql: 'lower(d.title) ASC, d.id ASC' },
-  longueur: { label: 'Plus longs', sql: 'd.word_count DESC, d.id DESC' },
-  nonlus: { label: 'Non lus d’abord', sql: 'is_read ASC, d.created_at DESC, d.id DESC' },
-} as const;
-type Sort = keyof typeof SORTS;
 
 const LIST_LIMIT = 1000;
 const INLINE_TEXT_MAX = 300_000;
@@ -62,10 +57,13 @@ export function catFilter(v: unknown): CatFilter {
   return id ? { key: String(id), sql: ' AND d.category_id = ?', params: [id] } : { key: '', sql: '', params: [] };
 }
 
-async function listDocuments(q: string, sort: Sort, userId: number, cat: CatFilter): Promise<ListRow[]> {
-  if (!q) return all<ListRow>(`SELECT ${COLS} FROM lectio.documents d WHERE TRUE${cat.sql} ORDER BY ${SORTS[sort].sql} LIMIT ${LIST_LIMIT}`, userId, ...cat.params);
+/** Tri automatique : ordre alphabétique, années les plus récentes d'abord (voir lib/sort.ts). */
+const sortRows = (rows: ListRow[]): ListRow[] => rows.sort((a, b) => compareTitles(a.title, b.title) || b.created_at.localeCompare(a.created_at) || b.id - a.id);
+
+async function listDocuments(q: string, userId: number, cat: CatFilter): Promise<ListRow[]> {
+  if (!q) return sortRows(await all<ListRow>(`SELECT ${COLS} FROM lectio.documents d WHERE TRUE${cat.sql} ORDER BY lower(d.title), d.id LIMIT ${LIST_LIMIT}`, userId, ...cat.params));
   const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-  return all<ListRow>(
+  return sortRows(await all<ListRow>(
     `WITH q AS (SELECT websearch_to_tsquery('french', ?) AS query),
      hits AS (
        SELECT d.id, ts_rank(d.search_vector, q.query) AS rank
@@ -79,9 +77,9 @@ async function listDocuments(q: string, sort: Sort, userId: number, cat: CatFilt
          THEN ts_headline('french', left(d.content_text, 60000), q.query, 'MaxWords=24, MinWords=10, MaxFragments=1, StartSel=[[[, StopSel=]]]')
        END AS snippet
      FROM hits h JOIN lectio.documents d ON d.id = h.id, q
-     ORDER BY ${sort === 'recent' ? 'h.rank DESC, d.created_at DESC' : SORTS[sort].sql}`,
+     ORDER BY h.rank DESC`,
     q, like, like, ...cat.params, userId,
-  );
+  ));
 }
 
 const STATUS: Record<ListRow['status'], [string, 'amber' | 'blue' | 'red' | 'green']> = {
@@ -156,15 +154,14 @@ function renderText(text: string): SafeHtml {
 
 r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
   const q = qs(req.query.q).slice(0, 100);
-  const sort: Sort = Object.hasOwn(SORTS, qs(req.query.tri)) ? (qs(req.query.tri) as Sort) : 'recent';
-  const view = req.query.vue === 'image' ? 'image' : 'text';
+  // Aperçu image « Première page » retiré : affichage du texte uniquement
+  const view = 'text' as 'text' | 'image';
   const cat = catFilter(req.query.cat);
-  const rows = await listDocuments(q, sort, req.user!.id, cat);
+  const rows = await listDocuments(q, req.user!.id, cat);
   const params = (extra: Record<string, string>) => {
     const u = new URLSearchParams();
     if (q) u.set('q', q);
     if (cat.key) u.set('cat', cat.key);
-    if (sort !== 'recent') u.set('tri', sort);
     for (const [k, v] of Object.entries(extra)) u.set(k, v);
     return `/?${u.toString()}`;
   };
@@ -189,17 +186,19 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
   const catLink = (key: string) => {
     const u = new URLSearchParams();
     if (q) u.set('q', q);
-    if (sort !== 'recent') u.set('tri', sort);
     if (key) u.set('cat', key);
     return `/?${u.toString()}`;
   };
+  const org = settings();
+  const show = { all: org.cat_show_all !== '0', none: org.cat_show_none !== '0', manage: org.cat_show_manage !== '0' };
   const chip = (key: string, label: string, n: number) =>
-    html`<a class="cat-chip ${cat.key === key ? 'on' : ''}" href="${catLink(key)}" data-cat-key="${key}" ${cat.key === key ? raw('aria-current="true"') : ''}>${label}<b>${num(n)}</b></a>`;
-  const catBar = categories.length || canWrite ? html`<nav class="cat-bar" aria-label="Catégories">
-      ${chip('', 'Toutes', allCount)}
+    html`<a class="cat-chip ${cat.key === key ? 'on' : ''}" href="${catLink(cat.key === key ? '' : key)}" data-cat-key="${key}" ${cat.key === key ? raw('aria-current="true"') : ''}>${label}<b>${num(n)}</b></a>`;
+  const manage = canWrite && (show.manage || !categories.length);
+  const catBar = categories.length || manage ? html`<nav class="cat-bar" aria-label="Catégories">
+      ${show.all && categories.length ? chip('', 'Toutes', allCount) : ''}
       ${categories.map((c) => chip(String(c.id), c.name, Number(c.n)))}
-      ${categories.length ? chip('aucune', 'Sans catégorie', uncategorized) : ''}
-      ${canWrite ? html`<a class="cat-chip cat-manage" href="/categories" title="Créer, renommer ou supprimer des catégories">${icon('sliders')}<span>${categories.length ? 'Gérer' : 'Créer une catégorie'}</span></a>` : ''}
+      ${show.none && categories.length ? chip('aucune', 'Sans catégorie', uncategorized) : ''}
+      ${manage ? html`<a class="cat-chip cat-manage" href="/categories" title="Créer, renommer ou supprimer des catégories">${icon('sliders')}<span>${categories.length ? 'Gérer' : 'Créer une catégorie'}</span></a>` : ''}
     </nav>` : html``;
   const list = html`
     <form class="doc-search" id="search-form" action="/" method="get" role="search">
@@ -210,10 +209,8 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
     </form>
     ${catBar}
     <div class="list-tools">
-      <select name="tri" form="search-form" data-autosubmit aria-label="Trier les documents">
-        ${(Object.keys(SORTS) as Sort[]).map((k) => html`<option value="${k}" ${k === sort ? raw('selected') : ''}>${SORTS[k].label}</option>`)}
-      </select>
-      <button class="icon-btn" type="button" id="wheel-toggle" hidden title="Molette sur la liste : faire défiler le texte de l'aperçu" aria-pressed="true">${icon('mouse')}</button>
+      <button class="btn btn-secondary btn-sm wheel-btn" type="button" id="wheel-toggle" hidden aria-pressed="true"
+        title="Liste verrouillée : la molette fait défiler le texte du document survolé">Déverrouiller la liste</button>
       ${canWrite ? html`<label class="btn btn-primary btn-sm upload-btn" id="upload-btn" hidden>${icon('upload')}Importer
         <input type="file" id="file-input" multiple accept=".pages,.zip,application/vnd.apple.pages,application/zip" class="sr-only"></label>` : ''}
     </div>
@@ -249,10 +246,6 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
         <p class="preview-meta" id="pv-meta">${metaLine(selected)}</p>
       </div>
       <div class="preview-tools">
-        <nav class="seg" aria-label="Mode d'affichage">
-          <a href="${params({ doc: String(id) })}" data-view-btn="text" class="${view === 'text' ? 'on' : ''}">${icon('text')}Texte</a>
-          <a href="${params({ doc: String(id), vue: 'image' })}" data-view-btn="image" class="${view === 'image' ? 'on' : ''}" id="pv-image-tab">${icon('image')}Première page</a>
-        </nav>
         <div class="seg" id="font-tools" hidden>
           <button type="button" data-font="-1" title="Réduire le texte" aria-label="Réduire le texte">A−</button>
           <button type="button" data-font="1" title="Agrandir le texte" aria-label="Agrandir le texte">A+</button>
@@ -264,6 +257,7 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
         </form>
         <button class="icon-btn toggle-icon" type="button" id="lock-btn" hidden aria-pressed="false" title="Figer l'aperçu : le survol de la liste ne change plus de document">${icon('unlock', 'icon when-off')}${icon('lock', 'icon when-on')}</button>
         <a class="btn btn-secondary btn-sm" id="pv-download" href="/documents/${id}/telecharger" title="Télécharger le fichier original">${icon('download')}<span>Original</span></a>
+        ${config.portal.url ? html`<a class="btn btn-secondary btn-sm" id="pv-portal" href="${config.portal.url}" title="Retour au portail">Portail</a>` : ''}
         ${canWrite ? html`<details class="menu" id="pv-menu">
           <summary class="btn btn-ghost btn-sm" title="Autres actions">${icon('more')}</summary>
           <div class="menu-body stack">

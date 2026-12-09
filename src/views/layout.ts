@@ -93,7 +93,7 @@ ${head(title, org)}
       ${can(user, 'docs:read')
         ? html`<form class="search" action="/" method="get" role="search">${icon('search')}<input name="q" type="search" placeholder="Rechercher dans les documents…" maxlength="100" aria-label="Rechercher"></form>`
         : html`<div></div>`}
-      <div class="topbar-actions">${config.portal.url ? html`<a class="btn btn-secondary btn-sm" href="${config.portal.url}" title="Retour au portail">Portail</a>` : ''}${can(user, 'docs:read') ? html`<a class="btn btn-secondary btn-sm" href="/">${icon('book')}Documents</a>` : ''}</div>
+      <div class="topbar-actions">${can(user, 'docs:read') ? html`<a class="btn btn-secondary btn-sm" href="/">${icon('book')}Documents</a>` : ''}</div>
     </header>
     <main class="content">
       ${flashBox(req, res)}

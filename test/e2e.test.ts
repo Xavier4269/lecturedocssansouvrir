@@ -263,10 +263,6 @@ test('marquer comme lu : statut propre à chaque utilisateur, réversible', asyn
   await reader.login('lecteur@lectio.test');
   assert.equal(readStates(await reader.page(`/?doc=${id}`)).get(id), '0');
 
-  // « Non lus d'abord » : les documents lus passent après les non lus
-  const order = [...readStates(await admin.page('/?tri=nonlus')).values()];
-  assert.ok(order.length >= 2);
-  assert.deepEqual(order, [...order].sort());
 
   // Formulaire classique (sans JavaScript) pour annuler
   const undo = await admin.req(`/documents/${id}/lu`, { method: 'POST', form: { lu: '0' } });
@@ -357,4 +353,40 @@ test('catégories : créer, classer, filtrer, renommer, supprimer (documents con
   assert.equal((await reader.req(`/documents/${id}/categorie`, { method: 'POST', json: { category_id: String(cr.id) } })).status, 403);
   const acts = (await all<{ action: string }>('SELECT action FROM lectio.audit_log')).map((a) => a.action);
   for (const a of ['category.created', 'category.renamed', 'category.deleted', 'document.categorized']) assert.ok(acts.includes(a), a);
+});
+
+test('liste : tri automatique, pastilles masquables, sans tri manuel ni « Première page »', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  for (const name of ['Rapport 2025', 'assemblée générale 2026', 'Rapport 2026', 'Budget']) {
+    const { analysis } = await admin.upload(`${name}.pages`, modernPages({ body: `Contenu ${name} ${Math.random()}` }));
+    assert.equal(analysis.status, 200);
+  }
+  const page = await admin.page('/');
+  const titles = [...page.matchAll(/data-title="([^"]+)"/g)].map((m) => m[1]);
+  const pick = titles.filter((t) => ['Rapport 2025', 'assemblée générale 2026', 'Rapport 2026', 'Budget'].includes(t));
+  assert.deepEqual(pick, ['assemblée générale 2026', 'Budget', 'Rapport 2026', 'Rapport 2025']);
+  assert.doesNotMatch(page, /name="tri"/);
+  assert.doesNotMatch(page, /Première page/);
+  assert.match(page, />Déverrouiller la liste</);
+
+  // Pastilles « Toutes », « Sans catégorie », « Gérer » masquables dans les paramètres
+  await admin.page('/categories');
+  await admin.req('/categories', { method: 'POST', form: { name: 'Divers' } });
+  let list = await admin.page('/');
+  assert.match(list, />Toutes<b>/);
+  assert.match(list, />Sans catégorie<b>/);
+  assert.match(list, /<span>Gérer<\/span>/);
+  await admin.page('/parametres');
+  await admin.req('/parametres', { method: 'POST', form: { org_name: 'Lectio', org_subtitle: 'Documents Pages', org_color: '#4f46e5', enforce_2fa: '' } });
+  list = await admin.page('/');
+  assert.doesNotMatch(list, />Toutes<b>/);
+  assert.doesNotMatch(list, />Sans catégorie<b>/);
+  assert.doesNotMatch(list, /<span>Gérer<\/span>/);
+  assert.match(list, />Divers<b>/);
+  // La pastille active ramène à tous les documents quand « Toutes » est masquée
+  const cat = /href="(\/\?cat=\d+)"[^>]*>Divers/.exec(list)![1];
+  assert.match(await admin.page(cat), /class="cat-chip on" href="\/\?"/);
+  await admin.req('/parametres', { method: 'POST', form: { org_name: 'Lectio', org_subtitle: 'Documents Pages', org_color: '#4f46e5', cat_show_all: '1', cat_show_none: '1', cat_show_manage: '1' } });
+  assert.match(await admin.page('/'), />Toutes<b>/);
 });

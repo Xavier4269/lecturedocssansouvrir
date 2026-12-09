@@ -80,3 +80,11 @@ test('titre détecté en tête de document', () => {
   assert.ok(!looksLikeTitle(''));
   assert.ok(!looksLikeTitle('x'.repeat(101)));
 });
+
+test('tri automatique : alphabétique, années les plus récentes d’abord', async () => {
+  const { compareTitles } = await import('../src/lib/sort.ts');
+  const titles = ['Rapport 2025', 'rapport 2026', 'Élection', 'Budget', 'AG 2024-03-12', 'AG 2024-11-05', 'Chapitre 10', 'Chapitre 2', 'Rapport annuel', 'AG 2025'];
+  assert.deepEqual([...titles].sort(compareTitles), [
+    'AG 2025', 'AG 2024-11-05', 'AG 2024-03-12', 'Budget', 'Chapitre 2', 'Chapitre 10', 'Élection', 'rapport 2026', 'Rapport 2025', 'Rapport annuel',
+  ]);
+});

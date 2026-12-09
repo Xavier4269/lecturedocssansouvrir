@@ -147,6 +147,11 @@ r.get('/parametres', requirePerm('settings'), async (req, res) => {
         ${field('Sous-titre', input('org_subtitle', s.org_subtitle, { maxlength: 80 }))}
         ${field('Couleur principale', html`<input type="color" name="org_color" value="${s.org_color}">`)}
         ${checkbox('enforce_2fa', s.enforce_2fa === '1', 'Double authentification obligatoire pour tous les comptes', 'Recommandé. Les utilisateurs sans 2FA devront l’activer avant d’accéder aux documents.')}
+        <fieldset class="form-section"><legend>Pastilles de catégories (liste des documents)</legend>
+          ${checkbox('cat_show_all', s.cat_show_all !== '0', 'Afficher « Toutes »', 'Masquée : un nouveau clic sur la catégorie affichée revient à tous les documents.')}
+          ${checkbox('cat_show_none', s.cat_show_none !== '0', 'Afficher « Sans catégorie »')}
+          ${checkbox('cat_show_manage', s.cat_show_manage !== '0', 'Afficher « Gérer »', 'Masquée : la gestion reste accessible par le menu Catégories.')}
+        </fieldset>
         <div><button class="btn btn-primary" type="submit">Enregistrer</button></div>
       </form>`)}
       ${card('Bibliothèque', html`<dl class="kv"><dt>Documents</dt><dd>${num(docs?.n ?? 0)}</dd><dt>Volume stocké</dt><dd>${num(Math.round((docs?.size ?? 0) / 1024 / 1024))} Mo</dd><dt>Mots indexés</dt><dd>${num(docs?.words ?? 0)}</dd><dt>À réanalyser</dt><dd>${num(docs?.outdated ?? 0)}</dd></dl>
@@ -166,6 +171,9 @@ r.post('/parametres', requirePerm('settings'), async (req, res) => {
     org_subtitle: f.text('org_subtitle', { max: 80 }) ?? '',
     org_color: f.color('org_color'),
     enforce_2fa: f.bool('enforce_2fa') ? '1' : '0',
+    cat_show_all: f.bool('cat_show_all') ? '1' : '0',
+    cat_show_none: f.bool('cat_show_none') ? '1' : '0',
+    cat_show_manage: f.bool('cat_show_manage') ? '1' : '0',
   };
   const before = settings();
   for (const [k, v] of Object.entries(values)) if (before[k] !== v) await setSetting(k, v);
