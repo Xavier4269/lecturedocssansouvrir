@@ -51,6 +51,15 @@ r.get('/sso', (req, res) => {
   `));
 });
 
+// Déconnexion unique lancée par le portail : ferme la session ici puis rend la main au portail.
+// Ne renvoie jamais que vers PORTAL_URL (pas de redirection ouverte).
+r.get('/sso/deconnexion', async (req, res) => {
+  if (req.user) await audit(req, 'auth.logout_portal', 'user', req.user.id);
+  await destroySession(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(config.portal.url ? `${config.portal.url}/?slo=1` : '/connexion');
+});
+
 r.post('/sso', async (req, res) => {
   if (!portalEnabled()) return void ssoError(req, res, "La connexion par le portail n'est pas configurée.", 404);
   if (await rateLimited(`sso-ip:${req.clientIp}`, 30, 15 * 60_000)) {
