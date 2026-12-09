@@ -40,15 +40,13 @@ function ssoError(req: Request, res: Response, text: string, status = 403): void
 r.get('/sso', (req, res) => {
   if (!portalEnabled()) return void ssoError(req, res, "La connexion par le portail n'est pas configurée.", 404);
   res.setHeader('Cache-Control', 'no-store');
-  res.send(authPage(req, res, 'Connexion via le portail', html`
-    <h1>Connexion en cours…</h1>
-    <p class="muted">Vérification de votre identité auprès du portail.</p>
-    <form method="post" action="/sso" data-sso>
-      ${csrf(req)}
-      <input type="hidden" name="access_token" value="">
-      <noscript><p class="flash flash-error"><span>Activez JavaScript pour vous connecter via le portail.</span></p></noscript>
-    </form>
-  `));
+  // Page vide : aucune fenêtre ne s'affiche, le formulaire est envoyé aussitôt par /static/app.js
+  res.send(String(html`<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>…</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js?v=4" defer></script></head>
+<body><form method="post" action="/sso" data-sso hidden>${csrf(req)}<input type="hidden" name="access_token" value=""></form>
+<noscript><p style="padding:24px">Activez JavaScript pour vous connecter via le portail.</p></noscript></body></html>`));
 });
 
 // Déconnexion unique lancée par le portail : ferme la session ici puis rend la main au portail.

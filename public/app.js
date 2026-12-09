@@ -52,7 +52,7 @@
       sso.querySelector('[name=access_token]').value = m[1];
       sso.submit();
     } else {
-      sso.insertAdjacentHTML('beforeend', '<div class="flash flash-error"><span>Lien de connexion incomplet. Rouvrez l’application depuis le portail.</span></div>');
+      window.location.replace('/connexion'); // lien sans jeton : page de connexion habituelle
     }
   }
 })();
