@@ -10,7 +10,7 @@ La molette, curseur posé sur le document, fait défiler son texte. Même charte
 |---|---|
 | Survoler un document de la liste | Son texte s'affiche en grand à droite (léger délai de 0,1 s pour traverser la liste sans clignotement) |
 | Molette sur le document survolé | Fait défiler le texte affiché |
-| Maj + molette | Fait défiler la liste ; bouton « Déverrouiller la liste » : la molette fait alors défiler la liste (« Verrouiller la liste » pour revenir) |
+| Maj+molette | Fait défiler la liste ; bouton « Déverrouiller la liste » : la molette fait alors défiler la liste (« Verrouiller la liste » pour revenir) |
 | Ordre de la liste | Automatique : alphabétique, et pour un même nom les années les plus récentes d’abord (« Rapport 2026 » avant « Rapport 2025 ») |
 | ↑ / ↓ | Document précédent / suivant |
 | Page préc. / Page suiv. / Espace / Début / Fin | Défiler le texte |
