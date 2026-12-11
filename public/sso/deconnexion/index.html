@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Déconnexion…</title>
+</head>
+<body style="font:14px system-ui,sans-serif;color:#64748b;display:grid;place-items:center;min-height:100vh;margin:0">
+<p>Déconnexion…</p>
+<script>
+/* Déconnexion unique : ferme la session de cette app puis renvoie TOUJOURS au portail.
+   Fonctionne même si la personne n'était pas connectée à cette app. */
+var PORTAIL = 'https://ADRESSE-DU-PORTAIL.vercel.app/'; // ← à remplacer par l'adresse de votre portail
+
+try {
+  // Supprime la session Supabase (clés « sb-… ») et toute session locale de l'app
+  [localStorage, sessionStorage].forEach(function (store) {
+    Object.keys(store).forEach(function (k) {
+      if (k.indexOf('sb-') === 0 || k.indexOf('supabase') !== -1) store.removeItem(k);
+    });
+  });
+} catch (e) { /* stockage indisponible : on renvoie quand même au portail */ }
+
+location.replace(PORTAIL + '?slo=1');
+</script>
+</body>
+</html>
