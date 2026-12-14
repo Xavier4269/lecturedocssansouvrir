@@ -26,6 +26,9 @@
   const maxUpload = Number(body.getAttribute('data-max-upload')) || 0;
   const hasPreviewPane = Boolean(sheet && scroller);
   const catKey = body.getAttribute('data-cat') || '';
+  // Même seuil que la feuille de style : en dessous, liste et document s'affichent l'un après l'autre
+  const mq = window.matchMedia('(max-width: 900px)');
+  const isMobile = () => mq.matches;
   const titleSuffix = document.title.includes(' · ') ? document.title.slice(document.title.lastIndexOf(' · ')) : '';
 
   // ---------------------------------------------------------------------------
@@ -452,7 +455,7 @@
     });
     updateChrome(a, id);
     if (opts && opts.scrollList) a.scrollIntoView({ block: 'nearest' });
-    try { history.replaceState(null, '', urlFor(id)); } catch (_) { /* ignoré */ }
+    try { history.replaceState(history.state, '', urlFor(id)); } catch (_) { /* ignoré */ }
     show(a);
   }
 
@@ -462,7 +465,7 @@
     const a = itemById(current);
     if (!a) return;
     updateChrome(a, current);
-    try { history.replaceState(null, '', urlFor(current)); } catch (_) { /* ignoré */ }
+    try { history.replaceState(history.state, '', urlFor(current)); } catch (_) { /* ignoré */ }
     show(a);
   }
 
@@ -501,7 +504,53 @@
       e.preventDefault();
       clearTimeout(hoverTimer);
       select(a);
+      if (isMobile()) openDocPane();
     });
+
+    // -------------------------------------------------------------------------
+    // Téléphone : la liste et le document s'affichent chacun en plein écran.
+    // Ouvrir un document ajoute une étape à l'historique : le bouton retour du téléphone
+    // (ou « ← Documents ») ramène à la liste, à l'endroit où elle était.
+    // -------------------------------------------------------------------------
+    const backBtn = $('pv-back');
+    let listScroll = 0;
+    const setPane = (p) => { body.dataset.pane = p; };
+
+    function openDocPane() {
+      if (body.dataset.pane === 'doc') return;
+      listScroll = listWrap.scrollTop;
+      setPane('doc');
+      try { history.pushState({ pane: 'doc' }, '', urlFor(current)); } catch (_) { /* ignoré */ }
+    }
+
+    function showListPane() {
+      setPane('list');
+      // L'adresse redevient celle de la liste : un rechargement n'ouvre pas le document
+      try { history.replaceState(null, '', urlFor(0)); } catch (_) { /* ignoré */ }
+      requestAnimationFrame(() => {
+        listWrap.scrollTop = listScroll;
+        const a = itemById(current);
+        if (a && !listScroll) a.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    if (backBtn) {
+      backBtn.addEventListener('click', (e) => {
+        if (!isMobile()) return;
+        e.preventDefault();
+        if (history.state && history.state.pane === 'doc') history.back();
+        else {
+          showListPane();
+          try { history.replaceState(null, '', urlFor(0)); } catch (_) { /* ignoré */ }
+        }
+      });
+    }
+    window.addEventListener('popstate', (e) => {
+      if (e.state && e.state.pane === 'doc') setPane('doc');
+      else showListPane();
+    });
+    // Passage du téléphone à l'écran large (rotation, redimensionnement) : rien à masquer
+    mq.addEventListener('change', () => { if (!isMobile() && !current) setPane('list'); });
 
     const unit = (e) => (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? scroller.clientHeight : 1);
     listWrap.addEventListener('wheel', (e) => {
@@ -657,7 +706,7 @@
           count.append(' · ', unreadCount, document.createTextNode(' non lus'));
         }
       }
-      try { history.replaceState(null, '', urlFor(current)); } catch (_) { /* ignoré */ }
+      try { history.replaceState(history.state, '', urlFor(current)); } catch (_) { /* ignoré */ }
       refreshUnreadCount();
       // Métadonnées du document affiché (sa catégorie a pu changer)
       const shown = itemById(current);

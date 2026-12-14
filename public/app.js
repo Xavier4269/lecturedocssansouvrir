@@ -25,6 +25,9 @@
       return;
     }
     if (t.closest('[data-toggle-sidebar]')) { document.getElementById('sidebar').classList.toggle('open'); return; }
+    // Mobile : toucher en dehors du menu latéral ouvert le referme
+    var side = document.getElementById('sidebar');
+    if (side && side.classList.contains('open') && !side.contains(t)) side.classList.remove('open');
   });
 
   // Filtres qui se soumettent automatiquement
