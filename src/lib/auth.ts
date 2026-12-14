@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { config } from '../config.ts';
-import { get, loadSettings, run, scalar, setContextUser, setting } from '../db/index.ts';
+import { get, loadSettings, run, scalar, setContextUser, setSetting, setting } from '../db/index.ts';
 import { sqlNow } from './format.ts';
 import { hmac, randomToken, safeEqual, sha256 } from './security.ts';
 
@@ -58,7 +58,39 @@ const PERMS: Record<Role, Perm[]> = {
   lecteur: ['docs:read'],
 };
 
-export const can = (user: User | undefined, perm: Perm): boolean => !!user && (PERMS[user.role] ?? []).includes(perm);
+// Journal d'audit : réservé aux super-administrateurs du portail, quel que soit le rôle dans l'application
+export const can = (user: User | undefined, perm: Perm): boolean =>
+  !!user && (perm === 'audit' ? isPortalSuperAdmin(user) : (PERMS[user.role] ?? []).includes(perm));
+
+// ---------------------------------------------------------------------------
+// Super-administrateurs du portail (seuls à voir le journal d'audit)
+// ---------------------------------------------------------------------------
+const SUPER_ADMINS_KEY = 'portal_super_admins';
+
+function portalSuperAdmins(): string[] {
+  try {
+    const list: unknown = JSON.parse(setting(SUPER_ADMINS_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((e): e is string => typeof e === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Super-administrateur du portail : noté à chaque connexion par le portail (voir rememberPortalSuperAdmin). */
+export function isPortalSuperAdmin(user: { email?: string | null } | undefined): boolean {
+  return !!user?.email && portalSuperAdmins().includes(user.email.toLowerCase());
+}
+
+/**
+ * Note (ou retire) un super-administrateur du portail, d'après le rôle lu à la connexion par le portail.
+ * Réglage interne : la page Paramètres ne l'affiche pas et ne peut pas le modifier.
+ */
+export async function rememberPortalSuperAdmin(email: string, isSuper: boolean): Promise<void> {
+  const e = email.toLowerCase();
+  const list = portalSuperAdmins();
+  if (list.includes(e) === isSuper) return;
+  await setSetting(SUPER_ADMINS_KEY, JSON.stringify(isSuper ? [...list, e].sort() : list.filter((x) => x !== e)));
+}
 
 // ---------------------------------------------------------------------------
 // Cookies
