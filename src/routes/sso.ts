@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { config } from '../config.ts';
 import { get, run } from '../db/index.ts';
-import { audit, createSession, destroySession, rateLimited, type Role, type User } from '../lib/auth.ts';
+import { audit, createSession, destroySession, rateLimited, revokeUserSessions, type Role, type User } from '../lib/auth.ts';
 import { sqlNow } from '../lib/format.ts';
 import { html } from '../lib/html.ts';
 import { PortalTokenError, portalEnabled, verifyPortalToken, type PortalRole } from '../lib/portal-sso.ts';
@@ -49,13 +49,13 @@ r.get('/sso', (req, res) => {
 <noscript><p style="padding:24px">Activez JavaScript pour vous connecter via le portail.</p></noscript></body></html>`));
 });
 
-// Déconnexion unique lancée par le portail : ferme la session ici puis rend la main au portail.
+// Déconnexion par lien : ferme la session ici puis renvoie au portail (?deconnexion=1), qui déconnecte le reste.
 // Ne renvoie jamais que vers PORTAL_URL (pas de redirection ouverte).
 r.get('/sso/deconnexion', async (req, res) => {
   if (req.user) await audit(req, 'auth.logout_portal', 'user', req.user.id);
   await destroySession(req, res);
   res.setHeader('Cache-Control', 'no-store');
-  res.redirect(config.portal.url ? `${config.portal.url}/?slo=1` : '/connexion');
+  res.redirect(config.portal.url ? `${config.portal.url}/?deconnexion=1` : '/connexion');
 });
 
 r.post('/sso', async (req, res) => {
@@ -104,6 +104,30 @@ r.post('/sso', async (req, res) => {
   req.user = user;
   await audit(req, 'auth.login_sso', 'user', user.id, { portalRole: id.role });
   res.redirect('/');
+});
+
+/**
+ * Déconnexion unique, appelée en arrière-plan par le portail (sans fenêtre ni redirection) :
+ * le portail envoie le jeton de sa session, Supabase le vérifie, puis toutes les sessions de
+ * ce compte sont fermées ici. Réponse toujours vide : rien n'est révélé à l'appelant.
+ */
+r.post('/sso/deconnexion-portail', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); // appel venant du portail (autre adresse)
+  const token = typeof req.body?.access_token === 'string' ? req.body.access_token.trim() : '';
+  try {
+    if (token && portalEnabled() && !(await rateLimited(`slo-ip:${req.clientIp}`, 60, 15 * 60_000))) {
+      const id = await verifyPortalToken(token);
+      const user = await get<{ id: number }>('SELECT id FROM users WHERE email = ?', id.email);
+      if (user) {
+        await revokeUserSessions(user.id);
+        await audit(req, 'auth.logout_portal', 'user', user.id);
+      }
+    }
+  } catch (e) {
+    if (!(e instanceof PortalTokenError)) console.error('[sso] déconnexion demandée par le portail', (e as Error).message);
+  }
+  res.status(204).end();
 });
 
 export default r;
