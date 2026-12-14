@@ -241,6 +241,7 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
   const preview = selected
     ? html`<main class="preview" id="preview" data-doc="${id}" data-view="${view}">
     <header class="preview-head">
+      <a class="btn btn-ghost btn-sm mobile-back" id="pv-back" href="${params({})}" aria-label="Revenir à la liste des documents">${icon('back')}<span>Documents</span></a>
       <div class="preview-title">
         <h1 id="pv-title">${selected.title}</h1>
         <p class="preview-meta" id="pv-meta">${metaLine(selected)}</p>
@@ -312,6 +313,8 @@ r.get('/', requirePerm('docs:read'), async (req: Request, res) => {
     'max-upload': String(config.maxUploadBytes),
     'upload-direct': storageRemote() ? '1' : '0',
     csrf: req.csrfToken,
+    // Sur mobile : le document s'ouvre en plein écran s'il est demandé dans l'adresse, sinon la liste
+    pane: selected && wanted ? 'doc' : 'list',
     cat: cat.key,
   }));
 });

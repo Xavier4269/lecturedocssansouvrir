@@ -23,6 +23,8 @@ La molette, curseur posé sur le document, fait défiler son texte. Même charte
 
 La position de lecture de chaque document est conservée pendant la session. Sans JavaScript, un clic ouvre le même aperçu, rendu par le serveur.
 
+**Sur téléphone** (écran de 900 px ou moins), la liste s’affiche en plein écran ; toucher un document l’ouvre en plein écran, et « ← Documents » ou le bouton retour du téléphone ramène à la liste, à l’endroit où elle était. Le menu « … » s’ouvre en bas de l’écran ; les pastilles de catégories défilent sur une ligne ; les commandes propres à la souris (verrouillage de la liste, cadenas) sont masquées sur les écrans tactiles.
+
 ## Formats pris en charge
 
 - **Pages 5 à 14** (2013 →), fichier unique : archive ZIP contenant `Index/*.iwa` (compression Snappy, messages Protobuf). Le texte vient des stockages `TSWP.StorageArchive` : corps du document, zones de texte, notes de bas de page. Les en-têtes et pieds de page répétés, commentaires et textes de modèle sont ignorés.

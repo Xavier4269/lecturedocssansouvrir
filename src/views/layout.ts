@@ -29,7 +29,8 @@ const NAV: { title: string; items: NavItem[] }[] = [
 function head(title: string, org: Record<string, string>, scripts: string[] = []): SafeHtml {
   return html`<head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f9">
   <meta name="robots" content="noindex, nofollow">
   <title>${title} · ${org.org_name}</title>
   <link rel="stylesheet" href="/static/app.css">

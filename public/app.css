@@ -389,15 +389,6 @@ mark { padding: 0 1px; border-radius: 2px; background: #fef08a; color: inherit; 
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .kv { grid-template-columns: 1fr; gap: 2px 0; }
   .kv dd { margin-bottom: 8px; }
-  /* Visionneuse : liste au-dessus, aperçu en dessous */
-  body.app.viewer { grid-template-columns: 1fr; grid-template-rows: 42vh minmax(0, 1fr); }
-  body.app.viewer .sidebar { position: static; width: auto; height: 42vh; transform: none; box-shadow: none; border-right: 0; border-bottom: 1px solid var(--line); }
-  body.app.viewer .preview { height: auto; min-height: 0; }
-  .preview-head { padding: 10px 14px; }
-  .preview-scroll { padding: 14px 10px 40px; }
-  .sheet { --sheet-font: 16px; padding: 24px 20px 40px; }
-  .sheet .page-break { margin-left: -20px; margin-right: -20px; }
-  #pv-download span { display: none; }
 }
 @media print {
   body.app.viewer { display: block; height: auto; overflow: visible; }
@@ -408,14 +399,6 @@ mark { padding: 0 1px; border-radius: 2px; background: #fef08a; color: inherit; 
 .toggle-icon .when-on, .toggle-icon[aria-pressed=true] .when-off { display: none; }
 .toggle-icon[aria-pressed=true] .when-on { display: block; }
 .brand-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Écrans tactiles : pas de survol ni de molette */
-@media (hover: none) { #wheel-toggle, .list-hint, .kbd { display: none !important; } }
-@media (max-width: 900px) {
-  body.app.viewer { grid-template-rows: 50vh minmax(0, 1fr); }
-  body.app.viewer .sidebar { height: 50vh; }
-  body.app.viewer .sidebar-foot { padding: 6px 10px; }
-  body.app.viewer .brand { padding: 10px 14px 8px; }
-}
 /* Statut de lecture */
 .doc-icon { position: relative; }
 .unread-dot { display: none; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border: 2px solid #fbfbfc; border-radius: 50%; background: var(--accent); }
@@ -440,3 +423,75 @@ mark { padding: 0 1px; border-radius: 2px; background: #fef08a; color: inherit; 
 /* Bouton « Verrouiller / Déverrouiller la liste » */
 .wheel-btn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wheel-btn[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+
+/* ============================================================ Mobile et tactile
+   Téléphone (≤ 900 px) : la liste puis le document s'affichent chacun en plein écran
+   (body[data-pane] = list | doc), avec « ← Documents » et le bouton retour du téléphone. */
+.mobile-back { display: none; }
+
+/* Écrans tactiles : ni survol, ni molette, ni raccourcis clavier */
+@media (hover: none) {
+  #wheel-toggle, #lock-btn, .list-hint, .kbd, .preview-keys { display: none !important; }
+  .doc-item:hover { background: transparent; }
+  .doc-item.active:hover { background: var(--accent-soft); }
+}
+
+@media (max-width: 900px) {
+  /* Saisie en 16 px : pas de zoom automatique de l'iPhone à la sélection d'un champ */
+  input:where(:not([type=checkbox], [type=radio], [type=file], [type=color])), select, textarea { font-size: 16px; }
+  .btn { min-height: 40px; }
+  .btn-sm { min-height: 36px; }
+  .icon-btn { width: 40px; height: 40px; }
+
+  /* Pages d'administration : menu latéral escamotable, sous un voile */
+  .sidebar { padding-bottom: env(safe-area-inset-bottom); }
+  body.app:not(.viewer) .sidebar.open + .main::before { content: ""; position: fixed; inset: 0; z-index: 40; background: rgba(15, 23, 42, .35); }
+  .topbar { gap: 8px; padding-top: env(safe-area-inset-top); height: auto; min-height: 56px; }
+  .topbar-actions .btn span { display: none; }
+  .page-head h1 { font-size: 20px; }
+  .card-head { flex-wrap: wrap; }
+  .filters input[type=search], .filters input[type=number] { min-width: 0; max-width: none; }
+  .table th, .table td { padding: 9px 10px; }
+
+  /* Visionneuse : une seule vue à la fois, sur toute la hauteur visible */
+  body.app.viewer { display: block; height: 100vh; height: 100dvh; overflow: hidden; }
+  body.app.viewer .sidebar { position: static; width: auto; height: 100%; transform: none; box-shadow: none; border: 0; }
+  body.app.viewer .preview { height: 100%; min-height: 0; }
+  body.viewer[data-pane="list"] .preview { display: none; }
+  body.viewer[data-pane="doc"] .sidebar { display: none; }
+  body.app.viewer .brand { padding: calc(10px + env(safe-area-inset-top)) 14px 8px; }
+  body.app.viewer .sidebar-foot { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+
+  /* Liste : pastilles sur une ligne défilante, documents faciles à toucher */
+  .cat-bar { flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; margin: 0 0 8px; padding: 0 12px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .cat-bar::-webkit-scrollbar { display: none; }
+  .cat-chip { flex: none; max-width: 70vw; padding: 6px 12px; font-size: 13.5px; }
+  .doc-search input { height: 44px; }
+  .doc-item { padding: 12px 10px; }
+  .doc-text strong { font-size: 15px; }
+  .doc-text small { font-size: 12.5px; }
+  .doc-snippet { font-size: 13px; }
+  .upload-btn { flex: 1; }
+
+  /* Aperçu : en-tête compact, feuille sur toute la largeur */
+  .mobile-back { display: inline-flex; margin-left: -6px; }
+  .preview-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 8px; min-height: 0; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  .preview-title { min-width: 0; }
+  .preview-title h1 { font-size: 16px; }
+  .preview-meta { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .preview-tools { grid-column: 1 / -1; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .preview-tools::-webkit-scrollbar { display: none; }
+  .preview-tools > * { flex: none; }
+  .preview-tools .seg button { height: 32px; min-width: 40px; }
+  #pv-download span { display: none; }
+  .preview-notice { padding: 10px 12px 0; }
+  .preview-scroll { padding: 0 0 32px; background: #fff; }
+  .sheet { --sheet-font: 17px; max-width: none; padding: 22px 18px 48px; border: 0; border-radius: 0; box-shadow: none; line-height: 1.65; }
+  .sheet .page-break { margin-left: -18px; margin-right: -18px; }
+  .preview-foot { padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
+  .progress { flex: 1; }
+
+  /* Menu « … » : panneau ancré en bas de l'écran, à portée de pouce */
+  details.menu[open] > summary::before { content: ""; position: fixed; inset: 0; z-index: 59; background: rgba(15, 23, 42, .35); cursor: default; }
+  details.menu .menu-body { position: fixed; z-index: 60; inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-height: 75vh; overflow-y: auto; padding: 16px; border-radius: 14px; }
+}

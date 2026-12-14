@@ -390,3 +390,15 @@ test('liste : tri automatique, pastilles masquables, sans tri manuel ni « Premi
   await admin.req('/parametres', { method: 'POST', form: { org_name: 'Lectio', org_subtitle: 'Documents Pages', org_color: '#4f46e5', cat_show_all: '1', cat_show_none: '1', cat_show_manage: '1' } });
   assert.match(await admin.page('/'), />Toutes<b>/);
 });
+
+test('mobile : liste ou document en plein écran selon l’adresse, bouton retour', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  const list = await admin.page('/');
+  assert.match(list, /<body class="app viewer"[^>]* data-pane="list"/);
+  const id = Number(/data-id="(\d+)"/.exec(list)![1]);
+  const doc = await admin.page(`/?doc=${id}`);
+  assert.match(doc, /<body class="app viewer"[^>]* data-pane="doc"/);
+  assert.match(doc, /id="pv-back" href="\/\?"/);
+  assert.match(doc, /viewport-fit=cover/);
+});
