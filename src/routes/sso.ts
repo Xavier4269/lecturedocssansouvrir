@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { config } from '../config.ts';
 import { get, run } from '../db/index.ts';
-import { audit, createSession, destroySession, rateLimited, revokeUserSessions, type Role, type User } from '../lib/auth.ts';
+import { audit, createSession, destroySession, rateLimited, rememberPortalSuperAdmin, revokeUserSessions, type Role, type User } from '../lib/auth.ts';
 import { sqlNow } from '../lib/format.ts';
 import { html } from '../lib/html.ts';
 import { PortalTokenError, portalEnabled, verifyPortalToken, type PortalRole } from '../lib/portal-sso.ts';
@@ -76,6 +76,9 @@ r.post('/sso', async (req, res) => {
     console.error('SSO portail', e);
     return void ssoError(req, res, 'Le portail est momentanément injoignable. Réessayez dans un instant.', 502);
   }
+
+  // Super-administrateur du portail : seul à voir le journal d'audit (noté ou retiré à chaque connexion)
+  await rememberPortalSuperAdmin(id.email, id.role === 'super_admin').catch((e) => console.error('[sso] super-administrateur', (e as Error).message));
 
   if (!id.role) {
     await audit(req, 'sso.no_access', 'user', null, { email: id.email });
