@@ -35,7 +35,7 @@ function head(title: string, org: Record<string, string>, scripts: string[] = []
   <title>${title} · ${org.org_name}</title>
   <link rel="stylesheet" href="/static/app.css">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <script src="/static/app.js?v=4" defer></script>
+  <script src="/static/app.js?v=5" defer></script>
   ${scripts.map((s) => html`<script src="/static/${s}" defer></script>`)}
 </head>`;
 }
