@@ -59,3 +59,35 @@
     }
   }
 })();
+
+// Menu latéral : chaque clic recharge la page, ce qui ramenait le menu tout en haut
+// et faisait disparaître l'onglet ouvert quand il était en bas de la liste.
+// On garde la position de défilement du menu d'une page à l'autre (dans l'onglet du
+// navigateur) et on s'assure que l'onglet ouvert reste visible.
+(function () {
+  'use strict';
+  var nav = document.querySelector('#sidebar .nav');
+  if (!nav) return;
+  var KEY = 'menu-lateral-defilement';
+
+  try {
+    var saved = sessionStorage.getItem(KEY);
+    if (saved !== null) nav.scrollTop = Number(saved) || 0;
+  } catch (err) { /* stockage indisponible : le menu repart simplement du haut */ }
+
+  // Lien direct, menu plus court… : l'onglet ouvert est ramené au milieu s'il est caché
+  var active = nav.querySelector('.nav-item.active');
+  if (active) {
+    var box = nav.getBoundingClientRect();
+    var item = active.getBoundingClientRect();
+    if (item.top < box.top || item.bottom > box.bottom) {
+      nav.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+    }
+  }
+
+  function save() {
+    try { sessionStorage.setItem(KEY, String(Math.round(nav.scrollTop))); } catch (err) { /* rien à faire */ }
+  }
+  nav.addEventListener('click', save);
+  window.addEventListener('pagehide', save);
+})();
