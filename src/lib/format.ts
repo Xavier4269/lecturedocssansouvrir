@@ -48,13 +48,40 @@ export function initials(name: string): string {
     .join('');
 }
 
+/** Coupe une chaîne à `max` caractères sans couper un caractère hors BMP (émoji…). */
+const cut = (s: string, max: number) => Array.from(s).slice(0, max).join('');
+
 /** Titre par défaut d'un document : nom de fichier sans extension(s) .pages / .zip. */
 export function titleFromFilename(name: string): string {
-  const base = name.replace(/\.zip$/i, '').replace(/\.pages$/i, '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
-  return (base || 'Document sans titre').slice(0, 200);
+  // NFC : macOS transmet souvent les accents décomposés (« e » + accent combinant)
+  const base = name.normalize('NFC').replace(/\.zip$/i, '').replace(/\.pages$/i, '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return cut(base || 'Document sans titre', 200);
 }
 
-/** Nom de fichier sûr (affichage et en-tête Content-Disposition). */
+/** Caractères invisibles retirés des noms de fichiers : contrôles et marques de direction (usurpation d'extension). */
+const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * Nom de fichier sûr (enregistrement, affichage, téléchargement) : accents et ponctuation conservés.
+ * Seuls disparaissent les caractères invisibles et les séparateurs de dossier ; le navigateur adapte
+ * lui-même le nom au système de l'utilisateur (« ? » ou « : » sous Windows, par exemple).
+ */
 export function safeFilename(name: string): string {
-  return name.replace(/[^\p{L}\p{N} ._()'-]/gu, '_').replace(/^\.+/, '').slice(0, 200) || 'document.pages';
+  const clean = name.normalize('NFC').replace(INVISIBLE, '').replace(/[/\\]/g, '-').replace(/^[\s.]+/, '').trim();
+  const ext = /\.[\p{L}\p{N}]{1,10}$/u.exec(clean)?.[0] ?? '';
+  const base = clean.slice(0, clean.length - ext.length);
+  return (Array.from(clean).length <= 200 ? clean : cut(base, 200 - ext.length).trimEnd() + ext) || 'document.pages';
+}
+
+/** Nom du fichier téléchargé : titre du document (renommage compris) suivi de l'extension d'origine. */
+export function downloadFilename(title: string, originalName: string): string {
+  const ext = (/(?:\.pages)?\.zip$|\.pages$/i.exec(originalName)?.[0] ?? '.pages').toLowerCase();
+  return safeFilename(titleFromFilename(title) + ext);
+}
+
+/** En-tête Content-Disposition (RFC 6266) : nom UTF-8 complet, avec repli ASCII pour les très anciens clients. */
+export function contentDisposition(filename: string): string {
+  const ascii = filename.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const utf8 = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
 }

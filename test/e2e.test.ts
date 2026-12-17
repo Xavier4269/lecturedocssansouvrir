@@ -186,6 +186,9 @@ test('parcours complet : import, analyse, lecture, recherche, aperçu, télécha
   const ren = await c.req(`/documents/${id}/renommer`, { method: 'POST', form: { title: 'Conseil de novembre' } });
   assert.equal(ren.status, 302);
   assert.match(await c.page('/'), /Conseil de novembre/);
+  const renamedDl = await c.req(`/documents/${id}/telecharger`);
+  assert.match(renamedDl.headers.get('content-disposition') ?? '', /filename\*=UTF-8''Conseil%20de%20novembre\.pages$/);
+  await renamedDl.arrayBuffer();
   const del = await c.req(`/documents/${bad.id}/supprimer`, { method: 'POST', form: {} });
   assert.equal(del.status, 302);
 
@@ -243,6 +246,21 @@ test('administration : invitation et lien d’activation', async () => {
 
 /** Statut de lecture affiché pour chaque document de la liste : id -> '1' (lu) ou '0'. */
 const readStates = (page: string) => new Map([...page.matchAll(/data-id="([0-9]+)"[^>]*?data-read="([01])"/g)].map((m) => [Number(m[1]), m[2]]));
+
+test('téléchargement : accents et ponctuation conservés dans le nom du fichier', async () => {
+  const admin = new Client();
+  await admin.login('admin@lectio.test');
+  // Nom tel que le transmet souvent macOS : accents décomposés
+  const { id } = await admin.upload('Re\u0301union d’e\u0301quipe – « budget » & suivi.pages', modernPages({ body: 'Réunion d’équipe sur le budget' }));
+  const [row] = await all<{ title: string; original_name: string }>('SELECT title, original_name FROM lectio.documents WHERE id = ?', id);
+  assert.equal(row!.title, 'Réunion d’équipe – « budget » & suivi');
+  assert.equal(row!.original_name, 'Réunion d’équipe – « budget » & suivi.pages');
+  const dl = await admin.req(`/documents/${id}/telecharger`);
+  assert.equal(dl.status, 200);
+  const header = dl.headers.get('content-disposition') ?? '';
+  assert.equal(decodeURIComponent(/filename\*=UTF-8''(.+)$/.exec(header)?.[1] ?? ''), 'Réunion d’équipe – « budget » & suivi.pages');
+  await dl.arrayBuffer();
+});
 
 test('marquer comme lu : statut propre à chaque utilisateur, réversible', async () => {
   const admin = new Client();

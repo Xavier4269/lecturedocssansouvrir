@@ -8,7 +8,7 @@ process.env.DATABASE_URL ??= 'postgres://test@localhost:5432/test';
 
 const { escapeHtml, html, raw } = await import('../src/lib/html.ts');
 const sec = await import('../src/lib/security.ts');
-const { titleFromFilename, safeFilename, fmtSize, readingTime } = await import('../src/lib/format.ts');
+const { titleFromFilename, safeFilename, downloadFilename, contentDisposition, fmtSize, readingTime } = await import('../src/lib/format.ts');
 const { idParam, Form } = await import('../src/lib/validate.ts');
 const { looksLikeTitle } = await import('../src/routes/viewer.ts');
 
@@ -58,8 +58,23 @@ test('noms de fichiers et formats', () => {
   assert.equal(titleFromFilename('Rapport 2026.pages'), 'Rapport 2026');
   assert.equal(titleFromFilename('Compte rendu.pages.zip'), 'Compte rendu');
   assert.equal(titleFromFilename('.pages'), 'Document sans titre');
-  assert.equal(safeFilename('../../etc/passwd'), '_.._etc_passwd');
-  assert.equal(safeFilename('L’été "2026".pages'), 'L_été _2026_.pages');
+  assert.equal(titleFromFilename('Re\u0301union.pages'), 'Réunion');
+  assert.equal(safeFilename('../../etc/passwd'), '-..-etc-passwd');
+  assert.equal(safeFilename('L’été "2026".pages'), 'L’été "2026".pages');
+  // Accents décomposés (macOS) recomposés, ponctuation conservée
+  assert.equal(safeFilename('Re\u0301union d’e\u0301quipe – « budget » & suivi, n° 3 (v2) !.pages'), 'Réunion d’équipe – « budget » & suivi, n° 3 (v2) !.pages');
+  assert.equal(safeFilename('facture\u202Esegap.exe\u0000.pages'), 'facturesegap.exe.pages');
+  const long = safeFilename(`${'é'.repeat(250)}.pages`);
+  assert.equal(long.length, 200);
+  assert.ok(long.endsWith('é.pages'));
+  assert.equal(safeFilename('...'), 'document.pages');
+  assert.equal(downloadFilename('Compte rendu 12/03', 'Compte rendu.pages'), 'Compte rendu 12-03.pages');
+  assert.equal(downloadFilename('Été', 'ete.PAGES.zip'), 'Été.pages.zip');
+  assert.equal(downloadFilename('Archive', 'archive.zip'), 'Archive.zip');
+  assert.equal(
+    contentDisposition('Été « 2026 » (v2)’s.pages'),
+    `attachment; filename="Ete _ 2026 _ (v2)_s.pages"; filename*=UTF-8''%C3%89t%C3%A9%20%C2%AB%202026%20%C2%BB%20%28v2%29%E2%80%99s.pages`,
+  );
   assert.equal(fmtSize(2_400_000), '2,3 Mo');
   assert.equal(readingTime(46), '1 min');
   assert.equal(readingTime(23_000), '1 h 40');

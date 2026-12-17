@@ -2,7 +2,7 @@ import express, { Router, type Request, type Response } from 'express';
 import { config, storageRemote } from '../config.ts';
 import { get, run } from '../db/index.ts';
 import { audit, flash, HttpError, NotFoundError, rateLimited, requirePerm, wantsJson } from '../lib/auth.ts';
-import { sqlNow } from '../lib/format.ts';
+import { contentDisposition, downloadFilename, sqlNow } from '../lib/format.ts';
 import { getFile, localStream, putFile, signedDownloadUrl } from '../lib/storage.ts';
 import { Form, idParam } from '../lib/validate.ts';
 import { analyzeDocument, createUpload, getDoc, removeDocument, UploadError, type DocRow } from '../services/documents.ts';
@@ -102,12 +102,14 @@ r.get('/documents/:id/telecharger', requirePerm('docs:read'), async (req, res) =
   const doc = await loadDoc(req);
   if (doc.status === 'pending') throw new HttpError(409, 'Le fichier est encore en cours d’envoi.');
   await audit(req, 'document.downloaded', 'document', doc.id);
-  if (storageRemote()) return void res.redirect(303, await signedDownloadUrl(doc.stored_name, doc.original_name));
+  // Nom tiré du titre : accents intacts, y compris pour les documents importés avant cette correction
+  const filename = downloadFilename(doc.title, doc.original_name);
+  if (storageRemote()) return void res.redirect(303, await signedDownloadUrl(doc.stored_name, filename));
   const file = localStream(doc.stored_name);
   if (!file) throw new NotFoundError('Fichier');
   res.setHeader('Content-Type', 'application/vnd.apple.pages');
   res.setHeader('Content-Length', String(file.size));
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(doc.original_name)}`);
+  res.setHeader('Content-Disposition', contentDisposition(filename));
   res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
   file.stream.pipe(res);
 });
