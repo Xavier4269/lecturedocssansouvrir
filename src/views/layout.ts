@@ -4,6 +4,7 @@ import { html, safeColor, type SafeHtml } from '../lib/html.ts';
 import { initials } from '../lib/format.ts';
 import { settings } from '../db/index.ts';
 import { csrf, icon } from './ui.ts';
+import { profileMenu, spaceBanner, type Space, type SpaceKey } from './spaces.ts';
 import { config } from '../config.ts';
 
 type NavItem = { label: string; href: string; icon: string; perm?: Perm };
@@ -33,7 +34,7 @@ function head(title: string, org: Record<string, string>, scripts: string[] = []
   <meta name="theme-color" content="#f6f7f9">
   <meta name="robots" content="noindex, nofollow">
   <title>${title} · ${org.org_name}</title>
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/app.css?v=2">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <script src="/static/app.js?v=5" defer></script>
   ${scripts.map((s) => html`<script src="/static/${s}" defer></script>`)}
@@ -57,13 +58,46 @@ const brand = (org: Record<string, string>) => html`<a class="brand" href="/">
   <span class="brand-text"><strong>${org.org_name}</strong><small>${org.org_subtitle || 'Documents Pages'}</small></span>
 </a>`;
 
-function sidebarFoot(req: Request): SafeHtml {
+// ---------------------------------------------------------------------------
+// Sélecteur d'espace (menu du profil)
+// ---------------------------------------------------------------------------
+// Pas d'espace personnel : le sélecteur relie la consultation des documents et l'administration.
+const ADMIN_PATHS = ['/utilisateurs', '/audit', '/parametres'];
+
+function userSpaces(req: Request): Space[] {
   const user = req.user!;
+  const spaces: Space[] = [{ key: 'gestion', label: 'Documents', hint: 'Consulter et classer les documents', href: '/', icon: 'book' }];
+  if (can(user, 'settings') || can(user, 'users')) {
+    spaces.push({ key: 'admin', label: 'Administration', hint: 'Paramètres, utilisateurs, journaux', href: can(user, 'settings') ? '/parametres' : '/utilisateurs', icon: 'shield' });
+  }
+  return spaces;
+}
+
+function currentSpace(req: Request): SpaceKey {
+  const p = req.originalUrl.split('?')[0].replace(/\/+$/, '') || '/';
+  return ADMIN_PATHS.some((a) => p === a || p.startsWith(`${a}/`)) ? 'admin' : 'gestion';
+}
+
+/** Menu du profil (comptes qui ont au moins deux espaces), sinon le lien habituel vers le compte. */
+function meBlock(req: Request, spaces: Space[], space: SpaceKey): SafeHtml {
+  const user = req.user!;
+  if (spaces.length < 2) {
+    return html`<a class="me" href="/compte/securite" title="Mon compte et sécurité">
+        <span class="avatar">${initials(user.name)}</span>
+        <span class="me-text"><strong>${user.name}</strong><small>${ROLE_LABELS[user.role]}</small></span>
+      </a>`;
+  }
+  return profileMenu(req, {
+    name: user.name, role: ROLE_LABELS[user.role], avatar: html`<span class="avatar">${initials(user.name)}</span>`,
+    spaces, current: space, placement: 'up',
+    links: [{ label: 'Mon compte et sécurité', href: '/compte/securite', icon: 'lock' }],
+  });
+}
+
+function sidebarFoot(req: Request): SafeHtml {
+  const spaces = userSpaces(req);
   return html`<div class="sidebar-foot">
-    <a class="me" href="/compte/securite" title="Mon compte et sécurité">
-      <span class="avatar">${initials(user.name)}</span>
-      <span class="me-text"><strong>${user.name}</strong><small>${ROLE_LABELS[user.role]}</small></span>
-    </a>
+    ${meBlock(req, spaces, currentSpace(req))}
     <form method="post" action="/deconnexion">${csrf(req)}<button class="icon-btn" title="Se déconnecter" aria-label="Se déconnecter">${icon('logout')}</button></form>
   </div>`;
 }
@@ -89,6 +123,7 @@ ${head(title, org)}
     ${sidebarFoot(req)}
   </aside>
   <div class="main">
+    ${spaceBanner(req, userSpaces(req), currentSpace(req), 'gestion')}
     <header class="topbar">
       <button class="icon-btn mobile-only" type="button" data-toggle-sidebar aria-label="Menu">${icon('menu')}</button>
       ${can(user, 'docs:read')
