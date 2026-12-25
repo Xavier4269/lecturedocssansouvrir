@@ -7,6 +7,13 @@ import { csrf, icon } from './ui.ts';
 import { profileMenu, spaceBanner, type Space, type SpaceKey } from './spaces.ts';
 import { config } from '../config.ts';
 
+/** Couleur principale : celle choisie par l'organisation, sinon le bleu encre du portail (style « banque privée »).
+ *  L'ancien indigo par défaut (#4f46e5) compte comme « pas de couleur choisie ». */
+const accentColor = (value: string | null | undefined): string => {
+  const c = safeColor(value, '#283857');
+  return c.toLowerCase() === '#4f46e5' ? '#283857' : c;
+};
+
 type NavItem = { label: string; href: string; icon: string; perm?: Perm };
 
 const NAV: { title: string; items: NavItem[] }[] = [
@@ -34,7 +41,7 @@ function head(title: string, org: Record<string, string>, scripts: string[] = []
   <meta name="theme-color" content="#f6f7f9">
   <meta name="robots" content="noindex, nofollow">
   <title>${title} · ${org.org_name}</title>
-  <link rel="stylesheet" href="/static/app.css?v=2">
+  <link rel="stylesheet" href="/static/app.css?v=3">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <script src="/static/app.js?v=5" defer></script>
   ${scripts.map((s) => html`<script src="/static/${s}" defer></script>`)}
@@ -102,7 +109,7 @@ function sidebarFoot(req: Request): SafeHtml {
   </div>`;
 }
 
-const htmlStyle = (org: Record<string, string>) => `--accent:${safeColor(org.org_color, '#4f46e5')}`;
+const htmlStyle = (org: Record<string, string>) => `--accent:${accentColor(org.org_color)}`;
 
 /** Pages de l'espace connecté avec barre latérale de navigation (administration, compte). */
 export function appPage(req: Request, res: Response, title: string, body: unknown): string {
